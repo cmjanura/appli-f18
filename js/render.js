@@ -1,0 +1,446 @@
+/* Rendu des trames de séance et des fiches situation en SVG 16:9 (1600 x 900),
+   dans la direction artistique de l'affiche « Règles d'entraînement » (bandeau noir, filet rouge, titres condensés,
+   couleurs des niveaux, bandeau des règles en pied), puis export en PNG (téléchargement ou partage WhatsApp). */
+(function () {
+  const W = 1600, H = 900;
+  const RED = '#E21F26', INK = '#141414', MUTE = '#6B6862', PAPER = '#FBFAF7', LINE = '#D9D6D0', GREY = '#BDBAB4';
+  const DIN = "'DIN Condensed','Barlow Condensed','Roboto Condensed','sans-serif-condensed','Arial Narrow',sans-serif";
+  const BODY = "'Avenir Next','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const ATT = '#1F5FD1', DEF = '#E21F26', FIELD = '#2E9E4F';
+  const X = (s) => U.esc(s);
+  let IMGS = []; // images posées par-dessus le SVG (photos des coachs, poings) : affichage et export PNG
+
+  /* Mesure et découpe du texte en lignes */
+  const ctx = document.createElement('canvas').getContext('2d');
+  function wrap(text, size, weight, family, maxW) {
+    ctx.font = `${weight} ${size}px ${family}`;
+    const out = [];
+    String(text || '').split('\n').forEach((para) => {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (!words.length) { out.push(''); return; }
+      let cur = '';
+      words.forEach((w) => {
+        const t = cur ? cur + ' ' + w : w;
+        if (ctx.measureText(t).width <= maxW || !cur) cur = t;
+        else { out.push(cur); cur = w; }
+      });
+      out.push(cur);
+    });
+    return out;
+  }
+  function fit(text, maxW, maxH, sizes, weight, family, lh = 1.22) {
+    for (const size of sizes) {
+      const lines = wrap(text, size, weight, family, maxW);
+      if (lines.length * size * lh <= maxH) return { lines, size, lh: size * lh };
+    }
+    const size = sizes[sizes.length - 1];
+    const max = Math.max(1, Math.floor(maxH / (size * lh)));
+    const lines = wrap(text, size, weight, family, maxW);
+    if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].replace(/\s*\S*$/, '') + '…'; }
+    return { lines, size, lh: size * lh };
+  }
+  function textLines(f, x, { cy, top, anchor = 'middle', fill = INK, weight = 700, family = BODY, ls = 0 }) {
+    const total = f.lines.length * f.lh;
+    const y0 = top != null ? top + f.size * 0.92 : cy - total / 2 + f.size * 0.82;
+    let s = `<text x="${x}" font-family="${family}" font-size="${f.size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}"${ls ? ` letter-spacing="${ls}"` : ''}>`;
+    f.lines.forEach((l, i) => { s += `<tspan x="${x}" y="${(y0 + i * f.lh).toFixed(1)}">${X(l)}</tspan>`; });
+    return s + '</text>';
+  }
+  const T = (x, y, txt, o = {}) => `<text x="${x}" y="${y}" font-family="${o.f || BODY}" font-size="${o.s || 18}" font-weight="${o.w || 700}" fill="${o.c || INK}" text-anchor="${o.a || 'start'}"${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${X(txt)}</text>`;
+  const open = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="${PAPER}"/>`;
+  const defs = () => `<defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FFFFFF"/></marker>
+    <marker id="ahk" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${INK}"/></marker>
+  </defs>`;
+
+  /* Titre de partie : capitales espacées + filet gris, comme « LES ÉCHELLES D'INTENSITÉ » */
+  function sectionTitle(x, y, w, txt) {
+    ctx.font = `700 26px ${DIN}`;
+    const tw = ctx.measureText(txt).width + txt.length * 3.4;
+    return T(x, y, txt, { f: DIN, s: 26, ls: 3.4 }) + `<line x1="${x + tw + 14}" x2="${x + w}" y1="${y - 9}" y2="${y - 9}" stroke="${LINE}" stroke-width="2"/>`;
+  }
+
+  /* Bandeau noir du haut : logo, surtitre rouge, titre blanc, tuiles d'infos à droite */
+  function header(kicker, titre, tiles) {
+    let o = `<rect x="0" y="0" width="${W}" height="150" fill="${INK}"/><rect x="0" y="150" width="${W}" height="7" fill="${RED}"/>`;
+    o += T(170, 52, kicker, { f: DIN, s: 24, c: RED, ls: 3.5 });
+    const tw = 1000 - 170 - (tiles.length > 3 ? 40 : 0);
+    const f = fit(String(titre || '').toUpperCase(), tw, 84, [64, 56, 48, 42, 36], 700, DIN, 1.0);
+    o += textLines(f, 170, { top: 66, anchor: 'start', fill: '#FFFFFF', family: DIN });
+    // tuiles (largeur propre à chacune)
+    const gap = 10;
+    let x = W - 36 - tiles.reduce((t, k) => t + (k.w || 132), 0) - (tiles.length - 1) * gap;
+    tiles.forEach((t) => {
+      const tW = t.w || 132;
+      o += `<rect x="${x}" y="26" width="${tW}" height="98" rx="8" fill="#232221" stroke="#3A3836" stroke-width="2"/>`;
+      o += T(x + 14, 52, t.k, { f: DIN, s: 17, c: GREY, ls: 2 });
+      if (t.fist) {
+        o += fist(x + 36, 89, 50, t.fist);
+        if (t.sub) o += textLines(fit(t.sub, tW - 76, 50, [16, 14, 12], 700, BODY, 1.12), x + 66, { cy: 89, anchor: 'start', fill: '#FFFFFF' });
+      } else if (t.lv) {
+        o += `<rect x="${x + 14}" y="64" width="44" height="44" rx="6" fill="${U.LV[t.lv]}"/>`;
+        o += T(x + 36, 98, t.lv, { f: DIN, s: 36, c: U.lvInk(t.lv), a: 'middle' });
+        if (t.sub) o += textLines(fit(t.sub, tW - 76, 46, [16, 14, 12], 700, BODY, 1.12), x + 66, { cy: 86, anchor: 'start', fill: '#FFFFFF' });
+      } else if (t.lines) {
+        t.lines.forEach((l, i) => { o += T(x + 14, 80 + i * 24, l, { s: 18, c: '#FFFFFF' }); });
+      } else {
+        o += textLines(fit(String(t.v), tW - 26, 52, [40, 34, 28, 22, 18], 700, DIN, 1.0), x + 14, { cy: 92, anchor: 'start', fill: '#FFFFFF', family: DIN });
+      }
+      x += tW + gap;
+    });
+    return o;
+  }
+
+  /* Pastille « poing » de l'intensité combat : le dessin fourni par Matthieu, recoloré à la couleur du niveau,
+     sur une pastille blanche (visible sur la couleur du bloc), numéro du niveau sur le poignet */
+  function fist(cx, cy, h, lv) {
+    const P = window.POINGS || {};
+    const ih = h - 8, iw = ih * ((P.w || 116) / (P.h || 153));
+    const x = cx - iw / 2, y = cy - ih / 2;
+    let o = `<rect x="${(x - 5).toFixed(1)}" y="${(y - 4).toFixed(1)}" width="${(iw + 10).toFixed(1)}" height="${(ih + 8).toFixed(1)}" rx="8" fill="#FFFFFF" stroke="${INK}" stroke-width="1.5"/>`;
+    o += `<text x="${(x + iw * 0.535).toFixed(1)}" y="${(y + ih * 0.985).toFixed(1)}" text-anchor="middle" font-family="${DIN}" font-size="${(ih * 0.26).toFixed(1)}" font-weight="700" fill="${INK}">${lv || ''}</text>`;
+    if (P[lv]) IMGS.push({ src: P[lv], x, y, w: iw, h: ih });
+    return o;
+  }
+
+  /* Bandeau noir du bas : les règles et la sanction, comme l'affiche */
+  function footer(mot) {
+    const R = window.REGLES;
+    let o = `<rect x="0" y="842" width="${W}" height="58" fill="${INK}"/>`;
+    o += `<rect x="0" y="842" width="150" height="58" fill="${RED}"/>`;
+    o += T(36, 882, 'RÈGLES', { f: DIN, s: 25, c: '#FFFFFF', ls: 3 });
+    let x = 176;
+    R.courtes.forEach((r, i) => {
+      o += T(x, 881, String(i + 1), { f: DIN, s: 28, c: RED });
+      ctx.font = `700 17px ${BODY}`;
+      o += T(x + 22, 878, r, { s: 17, c: '#FFFFFF' });
+      x += 22 + ctx.measureText(r).width + 34;
+    });
+    if (mot) {
+      ctx.font = `700 26px ${DIN}`;
+      const mw = ctx.measureText(String(mot).toUpperCase()).width + String(mot).length * 1.5;
+      o += T(W - 36, 882, String(mot).toUpperCase(), { f: DIN, s: 26, c: '#FFFFFF', a: 'end', ls: 1.5 });
+      o += T(W - 36 - mw - 12, 880, 'MOT DU JOUR :', { f: DIN, s: 19, c: '#FF7A7E', a: 'end', ls: 2 });
+    }
+    return o;
+  }
+
+  /* Pastille d'initiales d'un coach */
+  function avatar(id, cx, cy, r = 16) {
+    const p = Store.staffById(id) || { id, couleur: MUTE };
+    if (p.photo) {
+      IMGS.push({ src: p.photo, x: cx - r, y: cy - r, w: 2 * r, h: 2 * r, round: true });
+      return `<circle cx="${cx}" cy="${cy}" r="${r + 2.5}" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${p.couleur}"/>`;
+    }
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${p.couleur}" stroke="#fff" stroke-width="2.5"/>` +
+      `<text x="${cx}" y="${cy + r * 0.36}" text-anchor="middle" font-family="${BODY}" font-size="${r * 0.9}" font-weight="700" fill="#fff">${X(p.id)}</text>`;
+  }
+  const rolesTxt = (staff) => (staff || []).map((x) => `${(Store.staffById(x.id) || { nom: x.id }).nom} : ${String(x.role || '').toLowerCase()}`).join(' · ');
+
+  /* Terrain de rugby vertical (orga terrain) avec les zones des blocs */
+  function pitch(x, y, w, h, zones, blocs, opts = {}) {
+    let s = `<g>`;
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${FIELD}" rx="6"/>`;
+    const ix = x + 14, iy = y + 10, iw = w - 28, ih = h - 20;
+    for (let k = 0; k < 12; k++) if (k % 2) s += `<rect x="${ix}" y="${(iy + (k * ih) / 12).toFixed(1)}" width="${iw}" height="${(ih / 12).toFixed(1)}" fill="#ffffff" opacity=".06"/>`;
+    const yAt = (m) => iy + (m / 120) * ih;
+    const L = (y1, dash) => `<line x1="${ix}" x2="${ix + iw}" y1="${y1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#fff" stroke-width="2"${dash ? ' stroke-dasharray="9 7"' : ''}/>`;
+    s += `<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="none" stroke="#fff" stroke-width="2"/>`;
+    [10, 110, 32, 88, 60].forEach((m) => { s += L(yAt(m)); });
+    [15, 105, 50, 70].forEach((m) => { s += L(yAt(m), true); });
+    [5 / 70, 15 / 70, 55 / 70, 65 / 70].forEach((f) => {
+      s += `<line x1="${(ix + f * iw).toFixed(1)}" x2="${(ix + f * iw).toFixed(1)}" y1="${yAt(10)}" y2="${yAt(110)}" stroke="#fff" stroke-width="1.4" stroke-dasharray="6 9" opacity=".8"/>`;
+    });
+    [10, 110].forEach((m) => {
+      const cx = ix + iw / 2, yy = yAt(m), d = m === 10 ? -1 : 1;
+      s += `<path d="M${cx - 16} ${yy} V${yy + d * 26} M${cx + 16} ${yy} V${yy + d * 26} M${cx - 16} ${yy + d * 10} H${cx + 16}" stroke="#fff" stroke-width="3" fill="none"/>`;
+    });
+    if (opts.labels !== false) {
+      [[32, '22'], [50, '10'], [60, '50'], [70, '10'], [88, '22']].forEach(([m, t]) => {
+        s += `<text x="${ix + 8}" y="${yAt(m) - 5}" font-family="${DIN}" font-size="15" fill="#fff" opacity=".85">${t}</text>`;
+      });
+    }
+    (zones || []).forEach((z) => {
+      const b = blocs[z.bloc - 1];
+      const lv = b ? Math.max(...b.lanes.map((l) => +l.course || 1)) : 1;
+      const zx = x + z.x * w, zy = y + z.y * h, zw = z.w * w, zh = z.h * h;
+      s += `<rect x="${zx.toFixed(1)}" y="${zy.toFixed(1)}" width="${zw.toFixed(1)}" height="${zh.toFixed(1)}" fill="${U.LV[lv]}" fill-opacity=".55" stroke="${U.LV[lv]}" stroke-width="3" rx="4"${opts.zoneAttr ? ` data-zone="${z.id}"` : ''}/>`;
+      s += `<circle cx="${(zx + zw / 2).toFixed(1)}" cy="${(zy + zh / 2).toFixed(1)}" r="17" fill="${INK}"/>`;
+      s += `<text x="${(zx + zw / 2).toFixed(1)}" y="${(zy + zh / 2 + 7).toFixed(1)}" text-anchor="middle" font-family="${DIN}" font-size="22" font-weight="700" fill="#fff">${z.bloc}</text>`;
+    });
+    return s + '</g>';
+  }
+
+  /* Pastille de format, à gauche de la trame */
+  function formatPill(id, x, cy, w = 164) {
+    const f = U.FORMATS.find((t) => t.id === id) || { label: id || '' };
+    let o = `<rect x="${x}" y="${cy - (f.sub ? 25 : 19)}" width="${w}" height="${f.sub ? 50 : 38}" rx="${f.sub ? 12 : 19}" fill="#fff" stroke="${INK}" stroke-width="2.5"/>`;
+    o += textLines(fit(f.label.toUpperCase(), w - 16, 28, [22, 19, 16], 700, DIN, 1.0), x + w / 2, { cy: cy + (f.sub ? -6 : 1), family: DIN, ls: 1 });
+    if (f.sub) o += T(x + w / 2, cy + 18, f.sub.toUpperCase(), { f: DIN, s: 14, c: MUTE, a: 'middle', ls: 1 });
+    return o;
+  }
+
+  /* ---------- Trame de séance ---------- */
+  function trame(s, iso) {
+    IMGS = [];
+    let o = open() + defs();
+    const e = Store.effectif(iso, s);
+    const rep = Store.joueuses().length - e.sansReponse;
+    const cmax = Store.contactMax(s);
+    o += header(`SÉANCE ${s.num || ''} · ${U.fmtLong(iso).toUpperCase()}`, s.titre || 'Objectif de la séance', [
+      { k: 'DURÉE', v: U.fmtDuree(Store.duree(s)) },
+      cmax ? { k: 'COMBAT MAX', fist: cmax, sub: U.COMBAT[cmax], w: 178 } : { k: 'COMBAT MAX', v: '-' },
+      { k: 'EFFECTIF', w: 236, lines: rep ? [`OK ${e.ok}${e.ret ? ` (dont ${e.ret} en retard)` : ''}`, `BL ${e.bl} · ABS ${e.abs}${e.sc !== '' ? ` · SC ${e.sc}` : ''}`] : ['Pas encore de réponse', ''] },
+    ]);
+    // titres de partie
+    o += sectionTitle(36, 204, 1160, 'DÉROULÉ');
+    o += T(1196, 202, 'Couleur du bloc = course · poing = combat · tenus au sternum maximum', { s: 15, c: MUTE, a: 'end', w: 600 });
+    o += sectionTitle(1226, 204, 338, 'ORGA TERRAIN');
+    o += pitch(1226, 222, 338, 600, s.terrain, s.blocs);
+    // déroulé
+    const blocs = s.blocs, n = blocs.length;
+    const top = 224, bottom = 822;
+    const gaps = blocs.slice(0, -1).map((b) => (+b.eau ? 34 : 12));
+    const sumG = gaps.reduce((a, b) => a + b, 0);
+    const rh = n ? Math.max(54, Math.min(122, (bottom - top - sumG) / n)) : 0;
+    let y = top;
+    o += `<line x1="20" y1="${top}" x2="20" y2="${Math.min(bottom, top + n * rh + sumG) - 4}" stroke="${INK}" stroke-width="6" marker-end="url(#ahk)"/>`;
+    blocs.forEach((b, i) => {
+      const cy = y + rh / 2;
+      o += formatPill(b.format, 36, cy);
+      o += T(262, cy + 15, `${+b.duree || 0}'`, { f: DIN, s: 44, a: 'end' });
+      const lx0 = 278, lw0 = 918, gap = 14;
+      const lw = (lw0 - gap * (b.lanes.length - 1)) / b.lanes.length;
+      b.lanes.forEach((l, k) => {
+        const lx = lx0 + k * (lw + gap);
+        const c = +l.course || 1, cb = +l.combat || 0;
+        const ink = U.lvInk(c);
+        o += `<rect x="${lx.toFixed(1)}" y="${y.toFixed(1)}" width="${lw.toFixed(1)}" height="${rh.toFixed(1)}" rx="10" fill="${U.LV[c]}" stroke="${INK}" stroke-width="2.5"/>`;
+        const staff = (l.staff || []).slice(0, 3);
+        staff.forEach((p, m) => { o += avatar(p.id, lx + 24 + m * 28, y + 22, 17); });
+        if (cb) o += fist(lx + lw - 36, cy, Math.min(66, rh - 10), cb);
+        const roles = rolesTxt(l.staff);
+        const rolesH = roles && rh >= 72 ? 20 : 0;
+        const padL = staff.length ? 24 + staff.length * 28 + 4 : 16;
+        const tx0 = lx + padL, tx1 = lx + lw - (cb ? 72 : 14);
+        const label = (k === 0 ? `${i + 1} - ` : '') + (l.titre || '');
+        const f = fit(label, tx1 - tx0, rh - 12 - rolesH, [24, 22, 20, 18, 16, 15, 14, 13], 700, BODY, 1.18);
+        o += textLines(f, (tx0 + tx1) / 2, { cy: cy - rolesH / 2, fill: ink });
+        if (rolesH) o += textLines(fit(roles, lw - (cb ? 84 : 24), 18, [14, 13, 12, 11], 600, BODY, 1.1), lx + 12, { top: y + rh - 22, anchor: 'start', fill: ink, weight: 600 });
+      });
+      y += rh;
+      if (i < n - 1) {
+        const g = gaps[i];
+        if (+b.eau) {
+          o += `<line x1="290" x2="1186" y1="${y + g / 2}" y2="${y + g / 2}" stroke="${INK}" stroke-width="3" stroke-dasharray="3 7" stroke-linecap="round"/>`;
+          o += `<rect x="186" y="${y + g / 2 - 14}" width="80" height="28" rx="14" fill="#DCEBFF" stroke="${ATT}" stroke-width="2"/>`;
+          o += T(226, y + g / 2 + 7, `EAU ${+b.eau}'`, { f: DIN, s: 20, c: ATT, a: 'middle' });
+        }
+        y += g;
+      }
+    });
+    if (!n) o += T(737, 520, 'Ajoute un premier bloc depuis la bibliothèque.', { s: 24, c: MUTE, a: 'middle', w: 600 });
+    o += footer(s.motDuJour);
+    return { svg: o + '</svg>', w: W, h: H, images: [{ src: window.LOGO_SRR, x: 36, y: 22, w: 106, h: 106 }].concat(IMGS) };
+  }
+
+  /* ---------- Schéma de situation ---------- */
+  function schemaInner(sc, x, y, w, h, opts = {}) {
+    let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${FIELD}"/>`;
+    const P = (px, py) => [x + px * w, y + py * h];
+    (sc.fleches || []).forEach((f, i) => {
+      const [x1, y1] = P(f.x1, f.y1), [x2, y2] = P(f.x2, f.y2);
+      const dash = f.k === 'course' ? ' stroke-dasharray="12 9"' : '';
+      const sel = opts.sel === 'f' + i;
+      s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? '#FFD200' : '#FFFFFF'}" stroke-width="${sel ? 6 : 4.5}"${dash} marker-end="url(#ah)" stroke-linecap="round"${opts.edit ? ` data-hit="f${i}"` : ''}/>`;
+      if (opts.edit) s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="22" data-hit="f${i}"/>`;
+    });
+    (sc.items || []).forEach((it, i) => {
+      const [cx, cy] = P(it.x, it.y);
+      const hit = opts.edit ? ` data-hit="i${i}"` : '';
+      const sel = opts.sel === 'i' + i;
+      const ring = sel ? `<circle cx="${cx}" cy="${cy}" r="27" fill="none" stroke="#FFD200" stroke-width="4"/>` : '';
+      const r = opts.r || 17;
+      if (it.t === 'att' || it.t === 'def') {
+        s += ring + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${it.t === 'att' ? ATT : DEF}" stroke="#fff" stroke-width="3"${hit}/>`;
+      } else if (it.t === 'ballon') {
+        s += ring + `<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.85}" ry="${r * 0.55}" fill="#fff" stroke="${INK}" stroke-width="2.5" transform="rotate(-30 ${cx} ${cy})"${hit}/>`;
+      } else if (it.t === 'plot') {
+        s += ring + `<path d="M${cx - 12} ${cy + 10}L${cx} ${cy - 13}L${cx + 12} ${cy + 10}z" fill="#F7941D" stroke="#fff" stroke-width="2"${hit}/>`;
+      } else if (it.t === 'texte') {
+        s += `<text x="${cx}" y="${cy}" font-family="${BODY}" font-size="${opts.fs || 20}" font-weight="700" fill="#fff" paint-order="stroke" stroke="${INK}" stroke-width="3"${hit}>${X(it.label || 'Texte')}</text>`;
+        if (sel) s += `<circle cx="${cx - 8}" cy="${cy - 7}" r="5" fill="#FFD200"/>`;
+      }
+      if (it.label && it.t !== 'texte') {
+        s += `<text x="${cx}" y="${cy + r + 23}" text-anchor="middle" font-family="${BODY}" font-size="${opts.fs || 20}" font-weight="700" fill="#fff" paint-order="stroke" stroke="${INK}" stroke-width="3">${X(it.label)}</text>`;
+      }
+    });
+    return s;
+  }
+
+  /* Carte de texte au style de l'affiche : titre condensé espacé, filet, texte */
+  function card(x, y, w, h, title, text, opts = {}) {
+    let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/>`;
+    s += `<rect x="${x}" y="${y}" width="6" height="${h}" rx="3" fill="${opts.accent || RED}"/>`;
+    s += T(x + 22, y + 34, title.toUpperCase(), { f: DIN, s: 22, ls: 2.4 });
+    const f = fit(text || '', w - 40, h - 58, [23, 21, 19, 17, 15], 600, BODY, 1.3);
+    s += textLines(f, x + 22, { top: y + 48, anchor: 'start', weight: 600, fill: INK });
+    return s;
+  }
+
+  /* Contexte d'une fiche dans une séance : bloc, atelier, numéro */
+  function ficheCtx(f, s) {
+    if (!s) return null;
+    for (let i = 0; i < s.blocs.length; i++) {
+      const b = s.blocs[i];
+      const l = b.lanes.find((x) => x.ficheId === f.id);
+      if (l) return { b, l, i };
+    }
+    return null;
+  }
+
+  /* ---------- Fiche situation ---------- */
+  function fiche(f, s, iso) {
+    IMGS = [];
+    let o = open() + defs();
+    const c = ficheCtx(f, s);
+    const kicker = [s ? `SÉANCE ${s.num || ''}` : '', iso ? U.fmtShort(iso) : '', c ? `BLOC ${c.i + 1}` : ''].filter(Boolean).join(' · ');
+    const tiles = c ? [
+      { k: 'FORMAT', v: U.formatLabel(c.b.format) },
+      { k: 'TEMPS', v: `${c.b.duree}'` },
+      { k: 'COURSE', lv: c.l.course, sub: U.COURSE[c.l.course] },
+      { k: 'COMBAT', fist: c.l.combat, sub: U.COMBAT[c.l.combat], w: 170 },
+    ] : [];
+    o += header(kicker || 'FICHE SITUATION', f.titre || 'Situation', tiles);
+    // colonne gauche
+    o += card(36, 180, 380, 120, 'Lancement', f.lancement);
+    o += card(36, 316, 380, 236, 'Consignes', f.consignes);
+    o += card(36, 568, 380, 258, 'Comportements attendus', f.comportements, { accent: INK });
+    // centre : schéma puis intensités
+    o += `<rect x="436" y="180" width="748" height="432" rx="8" fill="${FIELD}" stroke="${INK}" stroke-width="3"/>`;
+    o += schemaInner(f.schema || {}, 436, 180, 748, 432);
+    o += `<rect x="436" y="628" width="748" height="198" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/>`;
+    o += T(456, 662, 'INTENSITÉS', { f: DIN, s: 22, ls: 2.4 });
+    o += T(1164, 660, window.REGLES.sternum, { s: 15, c: MUTE, a: 'end', w: 600 });
+    if (c) {
+      const R = window.REGLES.combat[c.l.combat] || {};
+      const lvBox = (y, n, lab) => `<rect x="456" y="${y}" width="40" height="40" rx="6" fill="${U.LV[n]}"/>` + T(476, y + 31, n, { f: DIN, s: 32, c: U.lvInk(n), a: 'middle' }) + T(508, y + 27, lab, { f: DIN, s: 20, c: MUTE, ls: 1.5 });
+      o += lvBox(676, c.l.course, 'COURSE') + T(600, 703, U.COURSE[c.l.course], { s: 19 });
+      o += fist(476, 750, 46, c.l.combat) + T(508, 755, 'COMBAT', { f: DIN, s: 20, c: MUTE, ls: 1.5 });
+      const txt = c.l.combat === 4 ? 'Règles match.' : `${R.tenu} Porteuse : ${R.porteuse} Défenseuse : ${R.defenseuse}`;
+      o += textLines(fit(txt, 560, 86, [16, 15, 14, 13, 12], 600, BODY, 1.25), 600, { top: 730, anchor: 'start', weight: 600 });
+    } else {
+      o += T(456, 720, 'Rattache la fiche à une situation de la séance pour afficher ses intensités.', { s: 17, c: MUTE, w: 600 });
+    }
+    // colonne droite
+    const roles = c ? (c.l.staff || []).map((x) => `${(Store.staffById(x.id) || { nom: x.id }).nom} : ${String(x.role || '').toLowerCase()}`).join('\n') : '';
+    o += card(1204, 180, 360, 236, 'Évolutions', f.evolutions, { accent: INK });
+    o += card(1204, 432, 360, 120, 'Rotation / timing', f.rotation);
+    o += card(1204, 568, 360, 258, 'Rôle staff', [roles, f.roleStaff].filter(Boolean).join('\n'));
+    o += footer(s && s.motDuJour);
+    return { svg: o + '</svg>', w: W, h: H, images: [{ src: window.LOGO_SRR, x: 36, y: 22, w: 106, h: 106 }].concat(IMGS) };
+  }
+
+  /* Affichage à l'écran : on insère les images dans le SVG */
+  function inline(r) {
+    const imgs = r.images.map((im, k) => (im.round
+      ? `<clipPath id="cp${k}"><circle cx="${im.x + im.w / 2}" cy="${im.y + im.h / 2}" r="${im.w / 2}"/></clipPath><image href="${im.src}" x="${im.x}" y="${im.y}" width="${im.w}" height="${im.h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#cp${k})"/>`
+      : `<image href="${im.src}" x="${im.x}" y="${im.y}" width="${im.w}" height="${im.h}"/>`)).join('');
+    return r.svg.replace(/<\/svg>$/, imgs + '</svg>');
+  }
+
+  /* Export PNG : le SVG est dessiné sur un canevas, les images par-dessus (plus fiable sur iPhone) */
+  const load = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  async function toPNG(r, scale = 2) {
+    const img = await load('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg));
+    const c = document.createElement('canvas');
+    c.width = r.w * scale; c.height = r.h * scale;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    for (const im of r.images) {
+      const li = await load(im.src);
+      if (im.round) {
+        g.save(); g.beginPath(); g.arc((im.x + im.w / 2) * scale, (im.y + im.h / 2) * scale, (im.w / 2) * scale, 0, Math.PI * 2); g.clip();
+        const side = Math.min(li.width, li.height), sx = (li.width - side) / 2, sy = (li.height - side) / 2;
+        g.drawImage(li, sx, sy, side, side, im.x * scale, im.y * scale, im.w * scale, im.h * scale);
+        g.restore();
+      } else g.drawImage(li, im.x * scale, im.y * scale, im.w * scale, im.h * scale);
+    }
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  async function exportPNG(r, name) {
+    const blob = await toPNG(r);
+    const file = new File([blob], name, { type: 'image/png' });
+    if (U.isMobile() && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    U.toast('Image téléchargée : ' + name);
+  }
+
+  /* Trame + fiches en un envoi : sur téléphone, le partage avec toutes les images ; sur ordinateur, un PDF d'une page par image */
+  async function toCanvas(r, scale) {
+    const img = await load('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg));
+    const c = document.createElement('canvas'); c.width = r.w * scale; c.height = r.h * scale;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    for (const im of r.images) {
+      const li = await load(im.src);
+      if (im.round) {
+        g.save(); g.beginPath(); g.arc((im.x + im.w / 2) * scale, (im.y + im.h / 2) * scale, (im.w / 2) * scale, 0, Math.PI * 2); g.clip();
+        const side = Math.min(li.width, li.height);
+        g.drawImage(li, (li.width - side) / 2, (li.height - side) / 2, side, side, im.x * scale, im.y * scale, im.w * scale, im.h * scale);
+        g.restore();
+      } else g.drawImage(li, im.x * scale, im.y * scale, im.w * scale, im.h * scale);
+    }
+    return c;
+  }
+  function pdf(pages) { // pages : [{ bytes (JPEG), w, h }] -> PDF 1600 x 900 pt par page
+    const enc = new TextEncoder(), parts = [], off = [];
+    let len = 0;
+    const push = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { off[n] = len; push(`${n} 0 obj\n${body}\nendobj\n`); };
+    push('%PDF-1.4\n'); push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, `<< /Type /Pages /Kids [${pages.map((_, k) => `${3 + 3 * k} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+    pages.forEach((pg, k) => {
+      const P = 3 + 3 * k, C = 4 + 3 * k, I = 5 + 3 * k, cs = `q ${W} 0 0 ${H} 0 0 cm /Im${k} Do Q`;
+      obj(P, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${k} ${I} 0 R >> >> /Contents ${C} 0 R >>`);
+      obj(C, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+      off[I] = len;
+      push(`${I} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`);
+      push(pg.bytes); push('\nendstream\nendobj\n');
+    });
+    const n = 2 + 3 * pages.length, xref = len;
+    push(`xref\n0 ${n + 1}\n0000000000 65535 f \n` + Array.from({ length: n }, (_, k) => `${String(off[k + 1]).padStart(10, '0')} 00000 n \n`).join(''));
+    push(`trailer\n<< /Size ${n + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  async function exportTout(renders, base) {
+    if (U.isMobile() && navigator.canShare) {
+      const files = [];
+      for (let k = 0; k < renders.length; k++) {
+        const c = await toCanvas(renders[k], 2);
+        const b = await new Promise((res) => c.toBlob(res, 'image/png'));
+        files.push(new File([b], `${base}-${k === 0 ? 'trame' : 'fiche-' + k}.png`, { type: 'image/png' }));
+      }
+      if (navigator.canShare({ files })) { try { await navigator.share({ files }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    }
+    const pages = [];
+    for (const r of renders) {
+      const c = await toCanvas(r, 2);
+      const b = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+      pages.push({ bytes: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height });
+    }
+    const blob = pdf(pages), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `${base}.pdf`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    U.toast(`PDF téléchargé : ${base}.pdf (${pages.length} pages)`);
+  }
+
+  window.Render = { trame, fiche, schemaInner, pitch, inline, exportPNG, exportTout, toPNG, toCanvas, pdf, defs, W, H };
+})();

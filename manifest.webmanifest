@@ -1,0 +1,17 @@
+{
+  "name": "F-18 · Stade Rennais Rugby",
+  "short_name": "F-18 SRR",
+  "description": "Suivi d'état de forme, RPE, présences et séances des -18 féminines du Stade Rennais Rugby.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "lang": "fr",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
