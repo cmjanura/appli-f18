@@ -1,7 +1,7 @@
 /* Service worker : l'appli s'ouvre et fonctionne sans réseau (vestiaire, car).
    Les fichiers de l'appli sont gardés en cache ; à chaque nouvelle version, changer VERSION.
    Mise en ligne : les réponses envoyées sans réseau seront mises en file et envoyées au Google Sheet dès que ça capte. */
-const VERSION = 'f18-v0.7.5';
+const VERSION = 'f18-v0.7.6';
 const FICHIERS = [
   './', './index.html', './app.css', './manifest.webmanifest',
   './logo-srr.jpg', './coq-pole.png', './regles-affiche.png', './icone-192.png', './icone-512.png',
@@ -16,10 +16,12 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/* Réseau d'abord (pour avoir la dernière version), le cache si pas de réseau */
+/* Réseau d'abord (pour avoir la dernière version), le cache si pas de réseau.
+   « no-cache » : le navigateur redemande toujours au serveur si le fichier a changé (GitHub le laisse sinon
+   10 minutes en mémoire, et une mise à jour ne se voyait pas tout de suite). */
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request).then((r) => { const copie = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copie)); return r; })
+    fetch(e.request.url, { cache: 'no-cache' }).then((r) => { const copie = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copie)); return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('./index.html'))));
 });
