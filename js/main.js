@@ -31,9 +31,37 @@
         h('button', { class: 'btn ghost', onclick: async () => { if (await U.confirmer('Remettre les données de démonstration à zéro ?')) { Store.reset(); landing(); U.toast('Données remises à zéro'); } } }, 'Remettre la démo à zéro'))));
   }
 
-  /* Appli installée sur l'écran d'accueil : elle s'ouvre sur « ./ », on rouvre le lien personnel mémorisé */
+  /* Appli installée sur l'écran d'accueil : le manifeste n'a pas d'adresse de départ, elle s'ouvre donc
+     sur l'adresse où elle a été ajoutée (le lien perso). Sur iPhone, l'appli installée ne partage pas la mémoire
+     de Safari : si le lien manque, on le demande à la joueuse au lieu d'afficher l'écran staff. */
   const MON_LIEN = 'srr-f18-mon-lien';
   const installee = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+
+  function accueil(message) {
+    const champ = h('input', { class: 'input', placeholder: 'Colle ici ton lien personnel', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+    const ouvrir = () => {
+      const v = champ.value.trim(), m = v.match(/#\/j\/([a-z0-9]+)/) || v.match(/^([a-z0-9]{12,})$/);
+      if (!m) { U.toast("Ce n'est pas un lien de l'appli F-18"); return; }
+      location.hash = '#/j/' + m[1];
+    };
+    champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') ouvrir(); });
+    const coller = navigator.clipboard && navigator.clipboard.readText
+      ? h('button', { class: 'btn ghost', style: { marginTop: '0' }, onclick: async () => { try { champ.value = await navigator.clipboard.readText(); ouvrir(); } catch (e) { champ.focus(); } } }, 'Coller mon lien')
+      : null;
+    U.clear(app).append(h('div', { class: 'landing' },
+      h('header', { class: 'topbar' },
+        h('img', { src: 'logo-srr.jpg', alt: '' }),
+        h('div', {}, h('div', { class: 'ttl' }, 'APPLI F-18'), h('div', { class: 'sub' }, 'Stade Rennais Rugby'))),
+      h('main', { class: 'land-wrap' },
+        h('div', { class: 'card' },
+          h('div', { class: 'kicker red' }, 'JOUEUSE'),
+          h('div', { class: 'big' }, 'Ouvre ton suivi'),
+          message ? h('p', { class: 'meta' }, h('b', {}, message)) : null,
+          h('p', { class: 'meta' }, "Copie le lien personnel que le staff t'a envoyé en message privé, puis colle-le ici. L'appli s'en souviendra."),
+          h('div', { class: 'stack' }, champ, h('div', { class: 'row gap' }, h('button', { class: 'btn', onclick: ouvrir }, 'Ouvrir'), coller))),
+        h('p', { class: 'meta', style: { marginTop: '20px' } }, h('a', { class: 'link', href: '#/staff' }, 'Accès staff')))));
+  }
+  window.F18Accueil = (message) => { localStorage.removeItem(MON_LIEN); accueil(message); };
 
   function route() {
     const hash = location.hash || '';
@@ -41,8 +69,8 @@
     if (!hash && installee && localStorage.getItem(MON_LIEN)) { location.hash = '#/j/' + localStorage.getItem(MON_LIEN); return; }
     if (m) localStorage.setItem(MON_LIEN, m[1]);
     if (m) Joueuse.mount(app, m[1]);
-    else if (Store.enLigne() && !hash.startsWith('#/staff')) { location.hash = '#/staff'; return; }
     else if (hash.startsWith('#/staff')) Staff.mount(app);
+    else if (Store.enLigne()) accueil();
     else landing();
   }
   window.addEventListener('hashchange', route);

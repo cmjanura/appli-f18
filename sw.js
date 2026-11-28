@@ -1,7 +1,7 @@
 /* Service worker : l'appli s'ouvre et fonctionne sans réseau (vestiaire, car).
    Les fichiers de l'appli sont gardés en cache ; à chaque nouvelle version, changer VERSION.
    Mise en ligne : les réponses envoyées sans réseau seront mises en file et envoyées au Google Sheet dès que ça capte. */
-const VERSION = 'f18-v0.7.2';
+const VERSION = 'f18-v0.7.4';
 const FICHIERS = [
   './', './index.html', './app.css', './manifest.webmanifest',
   './logo-srr.jpg', './coq-pole.png', './regles-affiche.png', './icone-192.png', './icone-512.png',

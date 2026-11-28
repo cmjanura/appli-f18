@@ -176,7 +176,7 @@
     return h('div', { class: 'card install' },
       h('div', { class: 'kicker red' }, "AJOUTE L'APPLI À TON ÉCRAN D'ACCUEIL"),
       h('div', { class: 'meta' }, ios
-        ? 'Dans Safari : touche le bouton Partager (carré avec une flèche), puis « Sur l\'écran d\'accueil ».'
+        ? 'Dans Safari : touche le bouton Partager (carré avec une flèche), puis « Sur l\'écran d\'accueil ». Si le lien s\'est ouvert dans WhatsApp, ouvre-le d\'abord dans Safari.'
         : 'Dans Chrome : menu ⋮ puis « Installer l\'application » ou « Ajouter à l\'écran d\'accueil ».'),
       h('div', { class: 'row gap' },
         installPrompt ? h('button', { class: 'btn red small', onclick: async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; fermer(); } }, 'Installer') : null,
@@ -426,6 +426,7 @@
       if (Store.enLigne()) {
         ecran('Chargement…');
         try { code = (await Store.chargerJoueuse(tok)).code; } catch (e) {
+          if (e.message === 'Lien inconnu' && window.F18Accueil) { window.F18Accueil("Ce lien ne marche plus : il a peut-être été remplacé. Colle le dernier lien que le staff t'a envoyé."); return; }
           ecran(e.message === 'Lien inconnu' ? "Ce lien n'est pas valide. Demande ton lien au staff." : 'Pas de réseau pour ce premier chargement. Réessaie quand ça capte.');
           return;
         }

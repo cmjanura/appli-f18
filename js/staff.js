@@ -967,7 +967,11 @@
           chk.addEventListener('change', () => { Store.setPole(j.code, chk.checked); render(); });
           return h('tr', {},
             h('td', { class: 'b' }, h('span', { class: 'nomj' }, j.code, j.pole ? coq() : null)),
-            h('td', {}, Store.noms()[j.code] || h('span', { class: 'muted' }, '-')),
+            h('td', {}, (() => {
+              const i = h('input', { class: 'input', value: Store.noms()[j.code] || '', placeholder: 'Prénom', style: { minWidth: '130px' } });
+              i.addEventListener('change', () => { Store.setNom(j.code, i.value.trim()); U.toast('Prénom gardé sur cet appareil'); });
+              return i;
+            })()),
             h('td', {}, h('label', { class: 'check-inline' }, chk, ' Pôle')),
             h('td', {}, h('a', { href: `#/j/${j.token}`, target: '_blank', class: 'mono' }, `…#/j/${j.token}`)),
             h('td', {}, last ? U.fmtShort(last.date) : '-'),
