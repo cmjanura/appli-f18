@@ -66,6 +66,9 @@
   function route() {
     const hash = location.hash || '';
     const m = hash.match(/^#\/j\/([a-z0-9]+)/);
+    // Sans adresse précise : un appareil du staff (session ouverte) va au staff, même si un lien de joueuse
+    // y a été ouvert pour essayer ; le téléphone d'une joueuse rouvre son lien mémorisé.
+    if (!hash && Store.enLigne() && Store.sessionStaff()) { location.hash = '#/staff'; return; }
     if (!hash && installee && localStorage.getItem(MON_LIEN)) { location.hash = '#/j/' + localStorage.getItem(MON_LIEN); return; }
     if (m) localStorage.setItem(MON_LIEN, m[1]);
     if (m) Joueuse.mount(app, m[1]);
