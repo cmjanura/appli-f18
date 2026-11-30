@@ -23,6 +23,8 @@
       // v4 -> v5 sans perdre les essais : séances prévues par semaine et sRPE cible du pôle
       if (S && S.v === 4) { Demo.migrerV5(S); Store.save(); }
       if (!S || S.v !== 5) { S = Demo.seed(); Store.save(); }
+      // démo d'avant la v0.8 : les séances passées et du jour sont publiées, les suivantes restent en brouillon
+      if (!S.pubV8) { Object.keys(S.seances).forEach((d) => { if (!('publiee' in S.seances[d])) S.seances[d].publiee = d <= (S.demoDate || U.iso(new Date())); }); S.pubV8 = 1; Store.save(); }
       if (!S.staff.some((p) => p.code)) { Demo.codesStaff(S); Store.save(); }
       return S;
     },
@@ -99,7 +101,11 @@
     dates() { return Object.keys(S.seances).sort(); },
     nextNum() { return Math.max(0, ...Object.values(S.seances).map((s) => s.num || 0)) + 1; },
     duree(s) { return s ? s.blocs.reduce((t, b) => t + (+b.duree || 0) + (+b.eau || 0), 0) : 0; },
-    contactMax(s) { return Math.max(0, ...s.blocs.flatMap((b) => b.lanes.map((l) => +l.combat || 0))); },
+    contactMax(s) { return Math.max(0, ...s.blocs.filter((b) => !U.isVideo(b)).flatMap((b) => b.lanes.map((l) => +l.combat || 0))); },
+    /* Publication (v0.8) : une séance n'apparaît côté joueuses qu'une fois publiée par le staff.
+       Avant, elle reste un brouillon : les joueuses voient seulement la date (pour leur présence). */
+    publiee(s) { return !!(s && s.publiee === true); },
+    setPubliee(iso, v) { const s = S.seances[iso]; if (!s) return; s.publiee = !!v; Store.saveSeance(iso, s); },
     prochaine(iso) { return Store.dates().find((d) => d >= iso) || null; },
     precedente(iso) { return Store.dates().filter((d) => d <= iso).pop() || null; },
     seancesSemaine(lundi) { const fin = U.addDays(lundi, 6); return Store.dates().filter((d) => d >= lundi && d <= fin); },

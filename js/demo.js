@@ -46,6 +46,7 @@
     B('Rucks 2c1', 'duel', 10, [L('Rucks 2c1 : libération rapide', 2, 3)], 'Base'),
     B('Semi-collectif 8c8', 'semi', 15, [L('Semi-collectif 8c8 : lancement et 2 temps de jeu', 2, 2)], 'Base'),
     B('Opposition raisonnée 15c15', 'collectif', 20, [L('Opposition raisonnée 15c15', 2, 2)], 'Base'),
+    B('Vidéo : retour sur le match', 'video', 15, [L('Vidéo : retour sur le match, 3 séquences clés', 1, 1)], 'Base'),
     FG('Ultimate', "3 à 4 × 3' à 4'30, récup 1' à 1'30", 15, 3, 1),
     FG('Jeu des portes', "3 à 4 × 3' à 4'30, toucher 2 mains", 15, 3, 1),
     FG('4c4 à 8c8 + 2 jokers', "3 × 1'30 à 3', récup 1', à plaquer", 10, 3, 3),
@@ -163,7 +164,7 @@
       num++;
       if (d === '2026-11-26') { S.seances[d] = Object.assign({ num }, JSON.parse(JSON.stringify(SEANCE_22))); continue; }
       const blocs = [fromB(BIBLIO[0])];
-      const pool = BIBLIO.slice(1).filter((b) => b.nom !== 'Finir sens');
+      const pool = BIBLIO.slice(1).filter((b) => b.nom !== 'Finir sens' && b.format !== 'video');
       const nb = 3 + Math.floor(R() * 3);
       for (let b = 0; b < nb; b++) blocs.push(fromB(pick(pool)));
       blocs.forEach((b, i) => { b.eau = i < blocs.length - 1 ? pick([0, 1, 1, 2]) : 0; });

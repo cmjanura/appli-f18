@@ -162,9 +162,9 @@
     }
     (zones || []).forEach((z) => {
       const b = blocs[z.bloc - 1];
-      const lv = b ? Math.max(...b.lanes.map((l) => +l.course || 1)) : 1;
+      const col = b ? U.blocCouleur(b) : U.LV[1];
       const zx = x + z.x * w, zy = y + z.y * h, zw = z.w * w, zh = z.h * h;
-      s += `<rect x="${zx.toFixed(1)}" y="${zy.toFixed(1)}" width="${zw.toFixed(1)}" height="${zh.toFixed(1)}" fill="${U.LV[lv]}" fill-opacity=".55" stroke="${U.LV[lv]}" stroke-width="3" rx="4"${opts.zoneAttr ? ` data-zone="${z.id}"` : ''}/>`;
+      s += `<rect x="${zx.toFixed(1)}" y="${zy.toFixed(1)}" width="${zw.toFixed(1)}" height="${zh.toFixed(1)}" fill="${col}" fill-opacity=".55" stroke="${col}" stroke-width="3" rx="4"${opts.zoneAttr ? ` data-zone="${z.id}"` : ''}/>`;
       s += `<circle cx="${(zx + zw / 2).toFixed(1)}" cy="${(zy + zh / 2).toFixed(1)}" r="17" fill="${INK}"/>`;
       s += `<text x="${(zx + zw / 2).toFixed(1)}" y="${(zy + zh / 2 + 7).toFixed(1)}" text-anchor="middle" font-family="${DIN}" font-size="22" font-weight="700" fill="#fff">${z.bloc}</text>`;
     });
@@ -211,11 +211,13 @@
       o += T(262, cy + 15, `${+b.duree || 0}'`, { f: DIN, s: 44, a: 'end' });
       const lx0 = 278, lw0 = 918, gap = 14;
       const lw = (lw0 - gap * (b.lanes.length - 1)) / b.lanes.length;
+      const video = U.isVideo(b);
       b.lanes.forEach((l, k) => {
         const lx = lx0 + k * (lw + gap);
-        const c = +l.course || 1, cb = +l.combat || 0;
-        const ink = U.lvInk(c);
-        o += `<rect x="${lx.toFixed(1)}" y="${y.toFixed(1)}" width="${lw.toFixed(1)}" height="${rh.toFixed(1)}" rx="10" fill="${U.LV[c]}" stroke="${INK}" stroke-width="2.5"/>`;
+        // bloc vidéo : couleur neutre, ni intensité course ni poing
+        const c = +l.course || 1, cb = video ? 0 : +l.combat || 0;
+        const ink = video ? INK : U.lvInk(c);
+        o += `<rect x="${lx.toFixed(1)}" y="${y.toFixed(1)}" width="${lw.toFixed(1)}" height="${rh.toFixed(1)}" rx="10" fill="${video ? U.VIDEO_COL : U.LV[c]}" stroke="${INK}" stroke-width="2.5"/>`;
         const staff = (l.staff || []).slice(0, 3);
         staff.forEach((p, m) => { o += avatar(p.id, lx + 24 + m * 28, y + 22, 17); });
         if (cb) o += fist(lx + lw - 36, cy, Math.min(66, rh - 10), cb);
@@ -305,12 +307,14 @@
     let o = open() + defs();
     const c = ficheCtx(f, s);
     const kicker = [s ? `SÉANCE ${s.num || ''}` : '', iso ? U.fmtShort(iso) : '', c ? `BLOC ${c.i + 1}` : ''].filter(Boolean).join(' · ');
+    const video = c && U.isVideo(c.b);
     const tiles = c ? [
       { k: 'FORMAT', v: U.formatLabel(c.b.format) },
       { k: 'TEMPS', v: `${c.b.duree}'` },
+    ].concat(video ? [] : [
       { k: 'COURSE', lv: c.l.course, sub: U.COURSE[c.l.course] },
       { k: 'COMBAT', fist: c.l.combat, sub: U.COMBAT[c.l.combat], w: 170 },
-    ] : [];
+    ]) : [];
     o += header(kicker || 'FICHE SITUATION', f.titre || 'Situation', tiles);
     // colonne gauche
     o += card(36, 180, 380, 120, 'Lancement', f.lancement);
@@ -322,7 +326,9 @@
     o += `<rect x="436" y="628" width="748" height="198" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/>`;
     o += T(456, 662, 'INTENSITÉS', { f: DIN, s: 22, ls: 2.4 });
     o += T(1164, 660, window.REGLES.sternum, { s: 15, c: MUTE, a: 'end', w: 600 });
-    if (c) {
+    if (video) {
+      o += T(456, 720, "Situation vidéo : pas d'intensité course ni combat.", { s: 19, w: 600 });
+    } else if (c) {
       const R = window.REGLES.combat[c.l.combat] || {};
       const lvBox = (y, n, lab) => `<rect x="456" y="${y}" width="40" height="40" rx="6" fill="${U.LV[n]}"/>` + T(476, y + 31, n, { f: DIN, s: 32, c: U.lvInk(n), a: 'middle' }) + T(508, y + 27, lab, { f: DIN, s: 20, c: MUTE, ls: 1.5 });
       o += lvBox(676, c.l.course, 'COURSE') + T(600, 703, U.COURSE[c.l.course], { s: 19 });

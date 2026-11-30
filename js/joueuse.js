@@ -58,9 +58,12 @@
         h('img', { src: 'logo-srr.jpg', alt: '' }),
         h('div', { class: 'grow' }, h('div', { class: 'ttl' }, 'MON SUIVI'), h('div', { class: 'sub' }, `Joueuse ${code}`))),
       h('main', { class: 'j-wrap' }, content),
-      h('nav', { class: 'bottom-nav' }, nav('home', "Aujourd'hui", home), nav('courbes', 'Mes courbes', courbes))));
+      h('nav', { class: 'bottom-nav' }, nav('home', "Aujourd'hui", home), nav('cal', 'Calendrier', ouvrirCalendrier), nav('courbes', 'Mes courbes', courbes))));
     window.scrollTo(0, 0);
   }
+  /* Les formulaires reviennent à l'écran d'où on les a ouverts (accueil ou calendrier) */
+  const ongletDe = (back) => (back === calendrier ? 'cal' : 'home');
+  const libRetour = (back) => (back === calendrier ? 'Retour au calendrier' : "Retour à l'accueil");
 
   /* ---------- Accueil ---------- */
   function home() {
@@ -78,19 +81,7 @@
     if (dS) blocs.push(seanceCard(dS, Store.seance(dS), dS === today));
 
     // Présence au prochain entraînement F-18
-    if (next) {
-      const p = Store.presence(code, next);
-      const lib = p ? (p.statut === 'present' ? 'Présente' : p.statut === 'absent' ? `Absente · ${p.motif}` : `En retard · ${p.motif}${p.minutes ? `, ~${p.minutes} min` : ''}`) : null;
-      blocs.push(h('div', { class: 'card' },
-        h('div', { class: 'row-between' },
-          h('div', {}, h('div', { class: 'kicker' }, "PRÉSENCE À L'ENTRAÎNEMENT"), h('div', { class: 'meta' }, `Séance F-18 du ${U.fmtLong(next)}`)),
-          p ? h('div', { class: 'pres-tag ' + p.statut }, p.statut === 'present' ? 'Présente' : p.statut === 'absent' ? 'Absente' : 'En retard') : null),
-        p ? h('div', {}, h('div', { class: 'note' }, lib), h('button', { class: 'btn ghost full', onclick: () => presenceForm(next, p.statut) }, 'Modifier'))
-          : h('div', { class: 'pres-btns' },
-            h('button', { class: 'btn pres present', onclick: () => { Store.savePresence({ code, date: next, statut: 'present' }); U.toast('Merci, présence notée'); home(); } }, 'Présente'),
-            h('button', { class: 'btn pres absent', onclick: () => presenceForm(next, 'absent') }, 'Absente'),
-            h('button', { class: 'btn pres retard', onclick: () => presenceForm(next, 'retard') }, 'En retard'))));
-    }
+    if (next) blocs.push(presenceCard(next, home));
 
     // État de forme du jour
     blocs.push(h('div', { class: 'card' },
@@ -117,8 +108,32 @@
     shell('home', blocs);
   }
 
-  /* La séance F-18 : trame en image, fiches situation, mot du jour */
+  /* Présence à une séance F-18 : présente, absente ou en retard (pas de nouvelle réponse pour une séance passée) */
+  function presenceCard(iso, back) {
+    const p = Store.presence(code, iso);
+    const passe = iso < Store.today();
+    const lib = p ? (p.statut === 'present' ? 'Présente' : p.statut === 'absent' ? `Absente · ${p.motif}` : `En retard · ${p.motif}${p.minutes ? `, ~${p.minutes} min` : ''}`) : null;
+    return h('div', { class: 'card' },
+      h('div', { class: 'row-between' },
+        h('div', {}, h('div', { class: 'kicker' }, "PRÉSENCE À L'ENTRAÎNEMENT"), h('div', { class: 'meta' }, `Séance F-18 du ${U.fmtLong(iso)}`)),
+        p ? h('div', { class: 'pres-tag ' + p.statut }, p.statut === 'present' ? 'Présente' : p.statut === 'absent' ? 'Absente' : 'En retard') : null),
+      p ? h('div', {}, h('div', { class: 'note' }, lib), h('button', { class: 'btn ghost full', onclick: () => presenceForm(iso, p.statut, back) }, 'Modifier'))
+        : passe ? h('div', { class: 'note' }, 'Pas de réponse pour cette séance.')
+          : h('div', { class: 'pres-btns' },
+            h('button', { class: 'btn pres present', onclick: () => { Store.savePresence({ code, date: iso, statut: 'present' }); U.toast('Merci, présence notée'); back(); } }, 'Présente'),
+            h('button', { class: 'btn pres absent', onclick: () => presenceForm(iso, 'absent', back) }, 'Absente'),
+            h('button', { class: 'btn pres retard', onclick: () => presenceForm(iso, 'retard', back) }, 'En retard')));
+  }
+
+  /* La séance F-18 : trame en image, fiches situation, mot du jour.
+     Tant que le staff ne l'a pas publiée (v0.8), la joueuse ne voit que la date. */
   function seanceCard(iso, s, auj) {
+    if (!Store.publiee(s)) {
+      return h('div', { class: 'card dark' },
+        h('div', { class: 'kicker red' }, `SÉANCE F-18${s.num ? ' ' + s.num : ''} · ${auj ? "AUJOURD'HUI" : U.fmtLong(iso).toUpperCase()}`),
+        h('div', { class: 'big' }, 'Entraînement F-18'),
+        h('div', { class: 'meta' }, 'Le staff prépare la séance : la trame arrive bientôt.'));
+    }
     const fiches = [...new Set(s.blocs.flatMap((b) => b.lanes.map((l) => l.ficheId)).filter(Boolean))].map(Store.fiche).filter(Boolean);
     const voir = (r, titre) => U.modal(titre, h('div', { class: 'preview', html: Render.inline(r) }), { wide: true });
     return h('div', { class: 'card dark' },
@@ -162,7 +177,8 @@
           h('span', { class: 'wk-c' }, futur ? '' : Store.sef(code, d) ? h('span', { class: 'ok-dot', title: 'SEF rempli' }, 'SEF') : h('span', { class: 'ko-dot', title: 'SEF manquant' }, 'SEF')),
           h('span', { class: 'wk-c' }, futur ? '' : `${Store.rpesJour(code, d).length} RPE`));
       })),
-      h('div', { class: 'note' }, 'Réponds à la présence de toute la semaine d\'un coup : P présente, A absente, R en retard.'));
+      h('div', { class: 'note' }, 'Réponds à la présence de toute la semaine d\'un coup : P présente, A absente, R en retard.'),
+      h('button', { class: 'link', onclick: ouvrirCalendrier }, 'Ouvrir mon calendrier'));
   }
 
   /* Ajouter l'appli à l'écran d'accueil : guide iPhone ou Android, une fois */
@@ -184,7 +200,7 @@
   }
 
   /* ---------- Présence : présente, absente ou en retard, avec la raison ---------- */
-  function presenceForm(iso, statutInit) {
+  function presenceForm(iso, statutInit, back = home) {
     const old = Store.presence(code, iso);
     const v = old && old.statut === statutInit ? Object.assign({}, old) : { code, date: iso, statut: statutInit, motif: null, detail: '', minutes: null };
     const box = h('div');
@@ -219,10 +235,10 @@
       if (v.statut === 'retard') e.minutes = v.minutes;
       Store.savePresence(e);
       U.toast('Merci, le staff est prévenu');
-      home();
+      back();
     }
-    shell('home',
-      h('button', { class: 'back', onclick: home }, '← Retour'),
+    shell(ongletDe(back),
+      h('button', { class: 'back', onclick: back }, '← Retour'),
       h('h1', { class: 'h-page' }, 'Ma présence'),
       h('div', { class: 'meta' }, `Séance F-18 du ${U.fmtLong(iso)}`),
       h('div', { class: 'segs' }, segs), box, send);
@@ -329,17 +345,20 @@
   }
 
   /* ---------- Ajouter une séance (RPE) : club F-18, pôle, section, match, muscu ---------- */
-  function seanceForm(iso, old) {
-    const v = old ? Object.assign({}, old) : { code, date: iso, contexte: Store.seance(iso) && !Store.rpeClub(code, iso) ? 'club' : null, duree: null, rpe: null };
+  function seanceForm(iso, old, back = home) {
+    const sF = Store.seance(iso);
+    const v = old ? Object.assign({}, old) : { code, date: iso, contexte: sF && !Store.rpeClub(code, iso) ? 'club' : null, duree: null, rpe: null };
+    // la durée prévue de la séance F-18 ne vient de la trame qu'une fois la séance publiée
+    if (!old && v.contexte === 'club' && Store.publiee(sF)) v.duree = Store.duree(sF) || null;
     const box = h('div');
     const send = h('button', { class: 'btn red full big-btn', onclick: valider }, 'Envoyer');
     const maj = () => { send.disabled = !(v.contexte && v.duree && v.rpe != null); };
     function draw() {
       U.clear(box);
-      const s = Store.seance(iso);
+      const s = Store.publiee(sF) ? sF : null;
       box.append(h('div', { class: 'q-t' }, 'Quelle séance ?'),
         h('div', { class: 'chips-wrap' }, Store.CONTEXTES.map((c) => h('button', { class: 'chip big' + (v.contexte === c.id ? ' on' : ''), onclick: () => {
-          v.contexte = c.id; if (c.id === 'club' && s && !v.duree) v.duree = Store.duree(s); draw();
+          v.contexte = c.id; if (c.id === 'club' && s && !v.duree) v.duree = Store.duree(s) || null; draw();
         } }, c.label))));
       if (v.contexte === 'club' && s) box.append(h('div', { class: 'note' }, `Séance ${s.num} · ${s.titre} · ${U.fmtDuree(Store.duree(s))} prévues`));
       const dur = h('input', { class: 'input num-big', type: 'number', inputmode: 'numeric', min: 5, max: 300, placeholder: 'min', value: v.duree || '' });
@@ -354,19 +373,91 @@
     }
     function valider() {
       const e = Store.saveRPE({ id: v.id, code, date: iso, contexte: v.contexte, duree: v.duree, rpe: v.rpe });
-      shell('home', h('div', { class: 'done' },
+      shell(ongletDe(back), h('div', { class: 'done' },
         h('div', { class: 'done-score', style: { background: RPE_COL[e.rpe], color: e.rpe >= 8 ? '#fff' : '#141414' } }, `${e.rpe}/10`),
         h('div', { class: 'big' }, 'Merci, c\'est envoyé.'),
         h('div', { class: 'meta' }, `${Store.contexte(e.contexte)} · charge : ${Store.charge(e)} UA (${e.rpe} × ${e.duree} min).`),
-        h('button', { class: 'btn full', onclick: home }, "Retour à l'accueil")));
+        h('button', { class: 'btn full', onclick: back }, libRetour(back))));
     }
-    shell('home',
-      h('button', { class: 'back', onclick: home }, '← Retour'),
+    shell(ongletDe(back),
+      h('button', { class: 'back', onclick: back }, '← Retour'),
       h('h1', { class: 'h-page' }, old ? 'Modifier la séance' : 'Ajouter une séance'),
       h('div', { class: 'meta' }, `Séance du ${U.fmtLong(iso)}`),
       box, send,
-      old ? h('button', { class: 'btn ghost full', onclick: async () => { if (await U.confirmer('Supprimer cette séance ?')) { Store.deleteRPE(old.id); home(); } } }, 'Supprimer') : null);
+      old ? h('button', { class: 'btn ghost full', onclick: async () => { if (await U.confirmer('Supprimer cette séance ?')) { Store.deleteRPE(old.id); back(); } } }, 'Supprimer') : null);
     draw();
+  }
+
+  /* ---------- Calendrier (v0.8) : les séances F-18 avec la présence, et les séances que la joueuse ajoute
+     elle-même (type, durée, RPE). Elle n'ajoute que des séances faites : le jour même ou avant. ---------- */
+  let calMois = null, calJour = null;
+  function ouvrirCalendrier() { calJour = Store.today(); calMois = null; calendrier(); }
+  function calendrier() {
+    const today = Store.today();
+    if (!calJour) calJour = today;
+    if (!calMois) calMois = calJour.slice(0, 8) + '01';
+    const d0 = U.parse(calMois);
+    const jours = [];
+    for (let k = 0, s = U.weekStart(calMois); k < 42; k++) jours.push(U.addDays(s, k));
+    while (jours.length > 35 && jours[35].slice(5, 7) !== calMois.slice(5, 7)) jours.splice(35);
+    const changerMois = (n) => { const d = U.parse(calMois); d.setMonth(d.getMonth() + n); calMois = U.iso(d).slice(0, 8) + '01'; calendrier(); };
+    const choisir = (d) => { calJour = d; if (d.slice(0, 7) !== calMois.slice(0, 7)) calMois = d.slice(0, 8) + '01'; calendrier(); };
+
+    const grille = h('div', { class: 'jc-grid' },
+      ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => h('div', { class: 'jc-dow' }, j)),
+      jours.map((d) => {
+        const sF = Store.seance(d), p = sF ? Store.presence(code, d) : null, n = Store.rpesJour(code, d).length;
+        const etat = !sF ? '' : p ? p.statut : d < today ? 'nr' : 'todo';
+        const titre = [sF ? `Séance F-18${p ? ' · ' + (p.statut === 'present' ? 'présente' : p.statut === 'absent' ? 'absente' : 'en retard') : ''}` : '', n ? `${n} séance${n > 1 ? 's' : ''} avec RPE` : ''].filter(Boolean).join(' · ');
+        return h('button', {
+          class: 'jc-day' + (d.slice(5, 7) !== calMois.slice(5, 7) ? ' out' : '') + (d === today ? ' today' : '') + (d === calJour ? ' sel' : ''),
+          title: titre || null, onclick: () => choisir(d),
+        }, h('span', { class: 'jc-n' }, U.parse(d).getDate()),
+        h('span', { class: 'jc-marks' },
+          sF ? h('span', { class: 'jc-f18 ' + etat }, 'F18') : null,
+          Array.from({ length: Math.min(n, 3) }, () => h('i', { class: 'jc-dot' })),
+          n > 3 ? h('span', { class: 'jc-plus' }, '+') : null));
+      }));
+
+    shell('cal',
+      h('div', { class: 'jc-head' },
+        h('button', { class: 'icon-btn', 'aria-label': 'Mois précédent', onclick: () => changerMois(-1) }, '‹'),
+        h('div', { class: 'jc-mois' }, `${U.MOIS[d0.getMonth()].charAt(0).toUpperCase() + U.MOIS[d0.getMonth()].slice(1)} ${d0.getFullYear()}`),
+        h('button', { class: 'icon-btn', 'aria-label': 'Mois suivant', onclick: () => changerMois(1) }, '›')),
+      grille,
+      h('div', { class: 'jc-leg' },
+        h('span', {}, h('span', { class: 'jc-f18 todo' }, 'F18'), ' séance F-18 à répondre'),
+        h('span', {}, h('span', { class: 'jc-f18 present' }, 'F18'), ' présente'),
+        h('span', {}, h('span', { class: 'jc-f18 retard' }, 'F18'), ' en retard'),
+        h('span', {}, h('span', { class: 'jc-f18 absent' }, 'F18'), ' absente'),
+        h('span', {}, h('i', { class: 'jc-dot' }), ' une séance avec RPE')),
+      calJour !== today ? h('button', { class: 'link', onclick: () => choisir(today) }, "Revenir à aujourd'hui") : null,
+      jourDetail(calJour, today));
+  }
+
+  /* Détail du jour choisi : la séance F-18 (trame si publiée), la présence, puis les séances de la joueuse */
+  function jourDetail(d, today) {
+    const sF = Store.seance(d), lst = Store.rpesJour(code, d), futur = d > today;
+    const p = sF ? Store.presence(code, d) : null;
+    const libJour = U.fmtLong(d);
+    const out = [h('div', { class: 'jc-day-t' }, libJour.charAt(0).toUpperCase() + libJour.slice(1) + (d === today ? " · aujourd'hui" : ''))];
+    if (sF) out.push(seanceCard(d, sF, d === today), presenceCard(d, calendrier));
+    // rappel seulement le lendemain et après : le jour même, la séance n'a peut-être pas encore eu lieu
+    const manqueClub = sF && d < today && Store.publiee(sF) && (!p || p.statut !== 'absent') && !Store.rpeClub(code, d);
+    out.push(h('div', { class: 'card' },
+      h('div', { class: 'row-between' },
+        h('div', { class: 'kicker' }, 'MES SÉANCES DU JOUR (RPE)'),
+        lst.length ? h('span', { class: 'muted b' }, `${Store.chargeJour(code, d)} UA`) : null),
+      lst.length ? lst.map((e) => h('div', { class: 'list-row s4' },
+        h('span', { class: 'b' }, Store.contexte(e.contexte)),
+        h('span', { class: 'pill-rpe', style: { background: RPE_COL[e.rpe], color: e.rpe >= 8 ? '#fff' : '#141414' } }, `RPE ${e.rpe}`),
+        h('span', { class: 'muted' }, `${e.duree} min · ${Store.charge(e)} UA`),
+        h('button', { class: 'link', onclick: () => seanceForm(d, e, calendrier) }, 'modifier')))
+        : h('div', { class: 'meta' }, futur ? 'Rien pour l\'instant.' : 'Aucune séance notée ce jour-là.'),
+      manqueClub ? h('div', { class: 'note warn' }, "Il manque ton RPE de la séance F-18.") : null,
+      futur ? h('div', { class: 'note' }, 'Tu pourras ajouter ta séance le jour même ou après, avec son RPE.')
+        : h('button', { class: 'btn red full', onclick: () => seanceForm(d, null, calendrier) }, '+ Ajouter une séance')));
+    return out;
   }
 
   /* ---------- Courbes ---------- */

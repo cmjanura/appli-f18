@@ -100,7 +100,7 @@
             class: 'day' + (iso.slice(5, 7) !== first.slice(5, 7) ? ' out' : '') + (iso === selIso ? ' sel' : '') + (iso === today ? ' today' : ''),
             title: match ? match.texte : null, onclick: () => onPick(iso),
           }, h('span', {}, U.parse(iso).getDate()),
-          h('span', { class: 'marks' }, Store.seance(iso) ? h('i', { class: 'dot' }) : null, match ? h('i', { class: 'mt' }) : null));
+          h('span', { class: 'marks' }, Store.seance(iso) ? h('i', { class: 'dot' + (Store.publiee(Store.seance(iso)) ? '' : ' draft'), title: Store.publiee(Store.seance(iso)) ? 'Séance publiée' : 'Séance en brouillon' }) : null, match ? h('i', { class: 'mt' }) : null));
         })));
   }
   const moisSuivant = (first, n) => { const d = U.parse(first); d.setMonth(d.getMonth() + n); return U.iso(d).slice(0, 8) + '01'; };
@@ -119,15 +119,36 @@
         h('button', { class: 'icon-btn', onclick: () => { cursor = moisSuivant(cursor, 1); render(); } }, '›')),
       monthGrid(cursor, pick),
       mobile ? null : monthGrid(moisSuivant(cursor, 1), pick),
-      h('div', { class: 'cal-legend' }, h('span', {}, h('i', { class: 'dot' }), ' séance'), h('span', {}, h('i', { class: 'mt' }), ' match')));
+      h('div', { class: 'cal-legend' }, h('span', {}, h('i', { class: 'dot' }), ' séance publiée'), h('span', {}, h('i', { class: 'dot draft' }), ' brouillon'), h('span', {}, h('i', { class: 'mt' }), ' match')));
     const day = h('section', { class: 's-day' });
     main.append(h('div', { class: 's-cal-layout' }, aside, day));
     dayView(day, selIso, mobile);
   }
 
   function nouvelleSeance() {
-    return { num: Store.nextNum(), titre: '', motDuJour: '', effectif: { sc: '' }, terrain: [], blocs: [] };
+    return { num: Store.nextNum(), titre: '', motDuJour: '', effectif: { sc: '' }, terrain: [], blocs: [], publiee: false };
   }
+  /* Copie d'une séance vers une autre date : elle repart en brouillon */
+  const copieSeance = (src) => { const c = clone(src); c.num = Store.nextNum(); c.publiee = false; delete c.crs; return c; };
+
+  /* Publication (v0.8) : tant que la séance est en brouillon, les joueuses ne voient que sa date (pour la présence) */
+  function pubBar(s, iso) {
+    const pub = Store.publiee(s);
+    return h('div', { class: 'pub-bar' + (pub ? ' on' : '') },
+      h('span', { class: 'pub-tag' }, pub ? 'Publiée' : 'Brouillon'),
+      h('span', { class: 'pub-t' }, pub
+        ? 'Les joueuses voient la trame et les fiches dans leur appli. Tes modifications leur arrivent tout de suite.'
+        : 'Les joueuses voient seulement la date, pour répondre à la présence. La trame et les fiches restent cachées.'),
+      pub ? h('button', { class: 'btn small ghost', onclick: () => { Store.setPubliee(iso, false); U.toast("Séance retirée de l'appli joueuses"); render(); } }, "Retirer de l'appli joueuses")
+        : h('button', { class: 'btn small red', onclick: () => publier(iso) }, 'Publier pour les joueuses'));
+  }
+  function publier(iso) {
+    const s = Store.seance(iso);
+    if (!s) return;
+    if (!s.blocs.length) { U.toast("Ajoute d'abord au moins un bloc"); return; }
+    Store.setPubliee(iso, true); U.toast('Séance publiée pour les joueuses'); render();
+  }
+  const pubMini = (s) => h('span', { class: 'pub-mini' + (Store.publiee(s) ? ' on' : '') }, Store.publiee(s) ? 'Publiée' : 'Brouillon');
   const blocFromBiblio = (b) => ({ id: U.uid(), format: b.format, duree: b.duree, eau: b.eau || 0,
     lanes: b.lanes.map((l) => ({ id: U.uid(), titre: l.titre, course: l.course, combat: l.combat, staff: [], ficheId: b.ficheId || null })) });
 
@@ -142,7 +163,7 @@
     box.append(h('div', { class: 'day-head' },
       h('button', { class: 'icon-btn', onclick: nav(-1), 'aria-label': 'Jour précédent' }, '‹'),
       h('div', { class: 'day-id' },
-        h('div', { class: 'kicker red' }, s ? `SÉANCE ${s.num}` : 'PAS DE SÉANCE'),
+        h('div', { class: 'kicker red' }, s ? `SÉANCE ${s.num}` : 'PAS DE SÉANCE', s ? pubMini(s) : null),
         h('div', { class: 'h-day' }, cap(U.fmtLong(iso)) + ' ' + iso.slice(0, 4))),
       h('button', { class: 'icon-btn', onclick: nav(1), 'aria-label': 'Jour suivant' }, '›'),
       h('div', { class: 'dtabs' }, dt('seance', 'Séance', !s), dt('builder', 'Builder'), dt('cr', 'Compte rendu', !s || !passe))),
@@ -156,7 +177,7 @@
   /* Onglet Séance : lecture, exports et partage */
   function seanceView(box, s, iso, mobile) {
     const preview = h('div', { class: 'preview big', html: Render.inline(Render.trame(s, iso)) });
-    box.append(h('div', { class: 'row gap' }, h('button', { class: 'btn', onclick: () => modeTerrain(iso) }, 'Mode terrain')), preview, exportsBox(s, iso, mobile), presencesPanel(iso, s));
+    box.append(pubBar(s, iso), h('div', { class: 'row gap' }, h('button', { class: 'btn', onclick: () => modeTerrain(iso) }, 'Mode terrain')), preview, exportsBox(s, iso, mobile), presencesPanel(iso, s));
   }
 
   /* Présences déclarées par les joueuses pour une séance F-18 */
@@ -194,7 +215,7 @@
         h('div', { class: 'empty-actions' },
           h('button', { class: 'btn red', onclick: () => { Store.saveSeance(iso, nouvelleSeance()); dayTab = 'builder'; render(); } }, '+ Créer une séance'),
           dates.length ? h('div', { class: 'copy-row' }, selCopy, h('button', { class: 'btn ghost', onclick: () => {
-            const c = clone(Store.seance(selCopy.value)); c.num = Store.nextNum(); delete c.crs; Store.saveSeance(iso, c); dayTab = 'builder'; render();
+            Store.saveSeance(iso, copieSeance(Store.seance(selCopy.value))); dayTab = 'builder'; render();
           } }, 'Partir de cette séance')) : null)));
       return;
     }
@@ -206,12 +227,14 @@
     const editor = h('div', { class: 'editor' });
     const exportSlot = h('div');
     const drawExports = () => U.clear(exportSlot).append(exportsBox(s, iso, mobile));
+    const bibEl = biblioPanel((b) => {
+      s.blocs.push(blocFromBiblio(b)); save(); drawEditor(); refresh(); drawExports(); U.toast(`« ${b.nom} » ajouté`);
+    });
+    const apresFiche = () => { drawEditor(); drawExports(); refresh(); bibEl.redraw(); };
     const side = h('div', { class: 'side' }, h('div', { class: 'side-in' },
       h('div', { class: 'row-between' }, h('div', { class: 'kicker' }, 'APERÇU'), h('button', { class: 'btn small ghost', onclick: reglesModal }, "Règles d'entraînement")),
       preview, exportSlot),
-      h('div', { class: 'side-in' }, h('div', { class: 'kicker' }, 'BIBLIOTHÈQUE · CLIQUE POUR AJOUTER'), biblioPanel((b) => {
-        s.blocs.push(blocFromBiblio(b)); save(); drawEditor(); refresh(); drawExports(); U.toast(`« ${b.nom} » ajouté`);
-      })));
+      h('div', { class: 'side-in' }, h('div', { class: 'kicker' }, 'BIBLIOTHÈQUE · CLIQUE POUR AJOUTER'), bibEl));
     if (mobile) box.append(h('div', { class: 'note warn' }, 'Le builder est plus confortable sur ordinateur.'));
     box.append(h('div', { class: 'builder' }, editor, side));
 
@@ -231,6 +254,7 @@
       majInfos();
       s.effectif = s.effectif || { sc: '' };
       const ef = Store.effectif(iso, s);
+      editor.append(pubBar(s, iso));
       editor.append(h('div', { class: 'panel' },
         h('div', { class: 'panel-t' }, 'SÉANCE'),
         h('div', { class: 'grid-obj' },
@@ -330,7 +354,7 @@
           lanes: b.lanes.map((l) => ({ titre: l.titre, course: l.course, combat: l.combat })) });
         U.toast('Ajoutée à la bibliothèque');
       };
-      return h('div', { class: 'bloc', style: { '--c': U.LV[Math.max(...b.lanes.map((l) => l.course || 1))] } },
+      return h('div', { class: 'bloc', style: { '--c': U.blocCouleur(b) } },
         h('div', { class: 'bloc-head' },
           h('span', { class: 'bloc-n' }, i + 1), fmt,
           h('label', { class: 'inline' }, duree, ' min'), dChips, eau,
@@ -378,19 +402,22 @@
       return h('div', { class: 'lane' },
         b.lanes.length > 1 ? h('div', { class: 'lane-t' }, `Atelier ${k + 1}`, h('button', { class: 'link danger', onclick: () => { const [x] = b.lanes.splice(k, 1); save(); drawEditor(); refresh(); U.undoToast('Atelier retiré', () => { b.lanes.splice(k, 0, x); save(); drawEditor(); refresh(); }); } }, 'retirer')) : null,
         ta,
-        picker('course', 'Course', (n) => `${n} · ${U.COURSE[n] || ''}`),
-        picker('combat', 'Combat', (n) => `${n} · ${(window.REGLES.combat[n] || {}).tenu || ''}`),
+        U.isVideo(b) ? h('div', { class: 'note nomargin' }, "Vidéo : pas d'intensité course ni combat. Le bloc compte dans la durée de la séance.")
+          : [picker('course', 'Course', (n) => `${n} · ${U.COURSE[n] || ''}`),
+            picker('combat', 'Combat', (n) => `${n} · ${(window.REGLES.combat[n] || {}).tenu || ''}`)],
         h('div', { class: 'lv-k' }, 'Staff et rôle'),
         staffBox,
         h('div', { class: 'fiche-row' },
           f ? [h('span', { class: 'chip on' }, `Fiche « ${f.titre} »`),
-            h('button', { class: 'btn small', onclick: () => ficheEditor(f, s, iso, () => { drawEditor(); drawExports(); refresh(); }) }, 'Ouvrir'),
+            h('button', { class: 'btn small', onclick: () => ficheEditor(f, s, iso, apresFiche) }, 'Ouvrir'),
             h('button', { class: 'link', onclick: () => { l.ficheId = null; save(); drawEditor(); drawExports(); } }, 'détacher')]
             : [h('button', { class: 'btn small ghost', onclick: () => {
-              const nf = { id: 'f-' + U.uid(), titre: (l.titre || 'Situation').split('\n')[0].replace(/^(Avants|3\/4) : /, '').slice(0, 40), lancement: '', consignes: '', evolutions: '', comportements: '', rotation: b.duree ? `${b.duree}'` : '', roleStaff: '', schema: { items: [], fleches: [] } };
+              const t0 = (l.titre || 'Situation').split('\n')[0].replace(/^(Avants|3\/4) : /, '');
+              const nf = { id: 'f-' + U.uid(), titre: t0.length <= 40 ? t0 : t0.slice(0, 41).replace(/\s+\S*$/, ''), lancement: '', consignes: '', evolutions: '', comportements: '', rotation: b.duree ? `${b.duree}'` : '', roleStaff: '', schema: { items: [], fleches: [] } };
               Store.saveFiche(nf); l.ficheId = nf.id; save(); drawEditor(); drawExports();
-              ficheEditor(nf, s, iso, () => { drawEditor(); drawExports(); refresh(); });
-            } }, '+ Fiche situation'), autres.length ? choisir : null]));
+              ficheEditor(nf, s, iso, apresFiche);
+            } }, '+ Fiche situation'), autres.length ? choisir : null]),
+        f ? biblioFicheBtn(f, b, l, () => { bibEl.redraw(); drawEditor(); }) : null);
     }
 
     function terrainPanel() {
@@ -446,8 +473,8 @@
         h('button', { class: 'btn red', onclick: async () => {
           if (!d.value) return;
           if (Store.seance(d.value) && !(await U.confirmer('Il y a déjà une séance ce jour-là. La remplacer ?', 'Remplacer'))) return;
-          const c = clone(s); c.num = Store.nextNum(); delete c.crs; Store.saveSeance(d.value, c);
-          close(); selIso = d.value; dayTab = 'builder'; cursor = d.value.slice(0, 8) + '01'; render(); U.toast('Séance copiée');
+          Store.saveSeance(d.value, copieSeance(s));
+          close(); selIso = d.value; dayTab = 'builder'; cursor = d.value.slice(0, 8) + '01'; render(); U.toast('Séance copiée en brouillon');
         } }, 'Copier')));
     }
 
@@ -467,17 +494,40 @@
       U.clear(list).append(...(items.length ? items.map((b) => h('div', { class: 'bib-item', draggable: 'true', title: 'Clique pour ajouter, ou glisse dans le déroulé', ondragstart: (e) => { e.dataTransfer.setData('text/plain', 'biblio:' + b.id); e.dataTransfer.effectAllowed = 'copy'; }, onclick: () => onAdd(b) },
         h('span', { class: 'bib-f' }, U.formatLabel(b.format)),
         h('span', { class: 'bib-n' }, b.nom, b.ficheId ? h('span', { class: 'bib-fiche' }, 'fiche') : null),
-        h('span', { class: 'bib-m' }, `${b.duree}'`, lvTag(Math.max(...b.lanes.map((l) => l.course)), 'Course'), lvTag(Math.max(...b.lanes.map((l) => l.combat)), 'Combat')),
+        h('span', { class: 'bib-m' }, `${b.duree}'`, U.isVideo(b) ? null : [lvTag(Math.max(...b.lanes.map((l) => l.course || 1)), 'Course'), lvTag(Math.max(...b.lanes.map((l) => l.combat || 1)), 'Combat')]),
         h('button', { class: 'chip-x', title: 'Retirer de la bibliothèque', onclick: (e) => { e.stopPropagation(); Store.deleteBiblio(b.id); draw(); U.undoToast(`« ${b.nom} » retirée`, () => { Store.saveBiblio(b); draw(); }); } }, '✕')))
         : [h('div', { class: 'note' }, 'Aucune situation ne correspond.')]));
     }
     draw();
+    const el = h('div', { class: 'bib' });
+    el.redraw = draw; // une fiche ajoutée depuis le builder apparaît tout de suite
     const imp = Store.biblio().length ? null : h('button', { class: 'btn small red', onclick: () => {
       Demo.FICHES.forEach((f) => { if (!Store.fiche(f.id)) Store.saveFiche(JSON.parse(JSON.stringify(f))); });
       Demo.BIBLIO.forEach((b) => Store.saveBiblio(JSON.parse(JSON.stringify(b))));
       imp.remove(); draw(); U.toast(`${Demo.BIBLIO.length} situations importées`);
     } }, `Importer la bibliothèque de départ (${Demo.BIBLIO.length} situations)`);
-    return h('div', { class: 'bib' }, imp, search, filters, list);
+    el.append(...[imp, search, filters, list].filter(Boolean));
+    return el;
+  }
+
+  /* Fiche situation -> bibliothèque (v0.8) : bouton sous la fiche, la situation et sa fiche se posent ensuite d'un clic */
+  const ficheEnBiblio = (f) => Store.biblio().find((x) => x.ficheId === f.id) || null;
+  function ficheVersBiblio(f, b, l, apres) {
+    if (ficheEnBiblio(f)) { U.toast('Cette fiche est déjà dans la bibliothèque'); return; }
+    const item = {
+      id: 'b-' + U.uid(), nom: String(f.titre || (l && l.titre) || 'Situation').split('\n')[0].slice(0, 48),
+      format: b ? b.format : 'collectif', duree: b ? +b.duree || 15 : 15, eau: 0, source: 'Staff', ficheId: f.id,
+      lanes: [{ titre: l ? l.titre : f.titre, course: l ? l.course : 2, combat: l ? l.combat : 1 }],
+    };
+    Store.saveBiblio(item);
+    if (apres) apres();
+    U.undoToast(`« ${item.nom} » ajoutée à la bibliothèque`, () => { Store.deleteBiblio(item.id); if (apres) apres(); });
+  }
+  function biblioFicheBtn(f, b, l, apres) {
+    const dans = ficheEnBiblio(f);
+    return h('div', { class: 'fiche-bib' }, dans
+      ? h('span', { class: 'bib-ok' }, `★ Dans la bibliothèque : « ${dans.nom} »`)
+      : h('button', { class: 'btn small ghost', onclick: () => ficheVersBiblio(f, b, l, apres) }, '★ Ajouter à la bibliothèque'));
   }
 
   /* Règles d'entraînement : l'affiche et les échelles */
@@ -503,6 +553,11 @@
       return h('label', { class: 'fld' }, label, el);
     };
     f.schema = f.schema || { items: [], fleches: [] };
+    // la situation de la séance qui porte cette fiche (format, temps, intensités pour la bibliothèque)
+    const ctx = (() => { for (const b of s.blocs) { const l = b.lanes.find((x) => x.ficheId === f.id); if (l) return { b, l }; } return {}; })();
+    const bibSlot = h('div');
+    const drawBib = () => U.clear(bibSlot).append(biblioFicheBtn(f, ctx.b, ctx.l, drawBib));
+    drawBib();
     const body = h('div', { class: 'fiche-ed' },
       h('div', { class: 'fiche-form' },
         h('div', { class: 'note nomargin' }, 'Le format, le temps, les intensités et les rôles du staff viennent de la situation dans le builder.'),
@@ -517,7 +572,8 @@
         SchemaEditor.editor(f.schema, save),
         h('div', { class: 'panel-t' }, 'APERÇU'),
         prev,
-        h('button', { class: 'btn red', onclick: () => Render.exportPNG(Render.fiche(f, s, iso), `Fiche-${(f.titre || 'situation').replace(/\W+/g, '-')}-${iso}.png`) }, 'Exporter la fiche en PNG')));
+        h('button', { class: 'btn red', onclick: () => Render.exportPNG(Render.fiche(f, s, iso), `Fiche-${(f.titre || 'situation').replace(/\W+/g, '-')}-${iso}.png`) }, 'Exporter la fiche en PNG'),
+        bibSlot));
     refresh();
     U.modal(`Fiche situation · Séance ${s.num}`, body, { wide: true, onClose: onDone });
   }
@@ -1011,11 +1067,12 @@
         h('div', { class: 'auj-col' },
           dS ? h('div', { class: 'panel' },
             h('div', { class: 'row-between' }, h('div', { class: 'panel-t' }, dS === today ? 'SÉANCE DU JOUR' : `PROCHAINE SÉANCE · ${U.fmtLong(dS).toUpperCase()}`),
-              h('span', { class: 'chip sm' + (Store.seance(dS).blocs.length ? ' on' : '') }, Store.seance(dS).blocs.length ? 'Trame prête' : 'Trame à faire')),
+              !Store.seance(dS).blocs.length ? h('span', { class: 'chip sm' }, 'Trame à faire') : pubMini(Store.seance(dS))),
             h('div', { class: 'big' }, Store.seance(dS).titre || 'Objectif à écrire'),
             Store.seance(dS).blocs.length ? h('button', { class: 'trame-mini light', onclick: () => { selIso = dS; dayTab = 'seance'; tab = 'cal'; render(); }, html: Render.inline(Render.trame(Store.seance(dS), dS)) }) : null,
             h('div', { class: 'row gap' },
-              h('button', { class: 'btn red small', onclick: () => modeTerrain(dS) }, 'Mode terrain'),
+              Store.seance(dS).blocs.length && !Store.publiee(Store.seance(dS)) ? h('button', { class: 'btn red small', onclick: () => publier(dS) }, 'Publier pour les joueuses') : null,
+              h('button', { class: 'btn small ' + (Store.publiee(Store.seance(dS)) ? 'red' : ''), onclick: () => modeTerrain(dS) }, 'Mode terrain'),
               h('button', { class: 'btn small ghost', onclick: () => { selIso = dS; dayTab = 'builder'; tab = 'cal'; cursor = dS.slice(0, 8) + '01'; render(); } }, 'Ouvrir le builder'),
               Store.seance(dS).blocs.length ? h('button', { class: 'btn small ghost', onclick: () => { const ss = Store.seance(dS); Render.exportTout([Render.trame(ss, dS)].concat(fichesDe(ss).map((f) => Render.fiche(f, ss, dS))), `Seance-${ss.num}-${dS}`); } }, 'Partager trame + fiches') : null)) : null,
           dS ? h('div', { class: 'panel' },
@@ -1099,15 +1156,14 @@
         })));
         return;
       }
-      const lv = Math.max(...b.lanes.map((l) => +l.course || 1));
       ov.append(
         h('div', { class: 't-prog' }, s.blocs.map((x, k) => h('span', { class: k < i ? 'fait' : k === i ? 'cur' : '' }))),
-        h('div', { class: 't-bloc', style: { '--c': eau ? '#1F5FD1' : U.LV[lv] } },
+        h('div', { class: 't-bloc', style: { '--c': eau ? '#1F5FD1' : U.blocCouleur(b) } },
           h('div', { class: 't-k' }, eau ? `PAUSE EAU · ENSUITE BLOC ${i + 2}` : `BLOC ${i + 1}/${s.blocs.length} · ${U.formatLabel(b.format).toUpperCase()}`),
           chronoEl = h('div', { class: 't-chrono' }, mmss(restant)),
           eau ? h('div', { class: 't-l' }, 'Les joueuses vont boire en trottinant.') : b.lanes.map((l) => h('div', { class: 't-lane' },
             h('div', { class: 't-l' }, l.titre),
-            h('div', { class: 't-meta' }, `Course ${l.course} · Combat ${l.combat} : ${U.COMBAT[l.combat]}`,
+            h('div', { class: 't-meta' }, U.isVideo(b) ? 'Vidéo' : `Course ${l.course} · Combat ${l.combat} : ${U.COMBAT[l.combat]}`,
               (l.staff || []).length ? ' · ' + l.staff.map((x) => `${(Store.staffById(x.id) || { nom: x.id }).nom} ${String(x.role || '').toLowerCase()}`).join(', ') : ''),
             l.ficheId && Store.fiche(l.ficheId) ? h('button', { class: 'btn small ghost-dark', onclick: () => U.modal(Store.fiche(l.ficheId).titre, h('div', { class: 'preview', html: Render.inline(Render.fiche(Store.fiche(l.ficheId), s, iso)) }), { wide: true }) }, 'Voir la fiche') : null))),
         h('div', { class: 't-ctrl' },

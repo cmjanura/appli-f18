@@ -69,8 +69,13 @@
     { id: 'collectif', label: 'Collectif' },
     { id: 'separe', label: 'Séparé', sub: 'avants - 3/4' },
     { id: 'duel', label: 'Duel' },
+    { id: 'video', label: 'Vidéo' },
   ];
   U.formatLabel = (id) => (U.FORMATS.find((t) => t.id === id) || { label: id || '' }).label;
+  /* Bloc vidéo (v0.8) : pas d'intensité course ni combat, couleur neutre sur la trame et le terrain */
+  U.isVideo = (b) => !!b && b.format === 'video';
+  U.VIDEO_COL = '#DAD6CF';
+  U.blocCouleur = (b) => (U.isVideo(b) ? U.VIDEO_COL : U.LV[Math.max(...b.lanes.map((l) => +l.course || 1))]);
 
   /* Rôles du staff sur une situation */
   U.ROLES = ['Anime', 'Arbitre', 'Feedback', 'Observe', 'Chrono', 'Vidéo', 'Soins'];
