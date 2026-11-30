@@ -644,3 +644,8 @@ textarea.input { resize: vertical; line-height: 1.35; }
 .jc-leg { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--mute); margin: 10px 0 2px; align-items: center; }
 .jc-leg > span { display: inline-flex; align-items: center; gap: 4px; }
 .jc-day-t { font-family: var(--din); font-weight: 700; font-size: 26px; margin-top: 18px; line-height: 1; }
+
+/* v0.9 : coachs ouverts sur la même séance */
+.ici-slot:empty { display: none; }
+.ici { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: #EEF4FF; border: 1px solid #C9DAFB; border-radius: 999px; padding: 3px 10px 3px 6px; }
+.ici-pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }

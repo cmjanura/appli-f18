@@ -16,6 +16,92 @@
   const genToken = () => { let t = ''; const a = 'abcdefghjkmnpqrstuvwxyz23456789'; const r = new Uint32Array(20); window.crypto.getRandomValues(r); r.forEach((n) => { t += a[n % a.length]; }); return t; };
   const sansCrs = (s) => { const c = JSON.parse(JSON.stringify(s)); delete c.crs; return c; };
 
+  /* ---- Synchro entre coachs (v0.9) ----
+     Chaque contenu du staff est un « document » du Sheet : seance:<date>, fiche:<id>, biblio:<id>, entry:<id>,
+     cible:<lundi>, prevues:<lundi>, pointage:<date>, reglages.
+     - ombres : la dernière version locale envoyée ; une modification envoie « avant » et « après », le serveur
+       n'applique que ce qui a changé, sur la version la plus récente (fusion.js) ;
+     - toutes les 10 secondes, la version du serveur arrive : elle fait foi, sauf mes modifications encore dans la
+       file d'attente, qui sont réappliquées par-dessus (comme le serveur le fera en les recevant). */
+  let ombres = new Map(), syncRev = 0, presents = [], syncOff = false, enSync = false;
+  const pourOp = (cle, v) => (v !== undefined && cle.startsWith('seance:') ? sansCrs(v) : Fusion.clone(v));
+  function lireLocal(cle) {
+    const i = cle.indexOf(':'), t = i < 0 ? cle : cle.slice(0, i), id = cle.slice(i + 1);
+    if (t === 'seance') return S.seances[id];
+    if (t === 'fiche') return S.fiches[id];
+    if (t === 'biblio') return (S.bibliotheque || []).find((x) => x.id === id);
+    if (t === 'entry') return (S.planif.entries || []).find((x) => x.id === id);
+    if (t === 'cible') return (S.planif.cibles || {})[id];
+    if (t === 'prevues') return (S.planif.prevues || {})[id];
+    if (t === 'pointage') return (S.pointages || {})[id];
+    if (t === 'reglages') return S.reglages;
+    return undefined;
+  }
+  function ecrireLocal(cle, v) {
+    const i = cle.indexOf(':'), t = i < 0 ? cle : cle.slice(0, i), id = cle.slice(i + 1);
+    const dansObjet = (o) => { if (v === undefined) delete o[id]; else if (Fusion.estObjet(o[id]) && Fusion.estObjet(v)) Fusion.majEnPlace(o[id], v); else o[id] = Fusion.clone(v); };
+    const dansListe = (l) => {
+      const k = l.findIndex((x) => x.id === id);
+      if (v === undefined) { if (k >= 0) l.splice(k, 1); } else if (k >= 0) Fusion.majEnPlace(l[k], v); else l.push(Fusion.clone(v));
+    };
+    if (t === 'seance') dansObjet(S.seances);
+    else if (t === 'fiche') dansObjet(S.fiches);
+    else if (t === 'biblio') dansListe(S.bibliotheque = S.bibliotheque || []);
+    else if (t === 'entry') dansListe(S.planif.entries = S.planif.entries || []);
+    else if (t === 'cible') dansObjet(S.planif.cibles = S.planif.cibles || {});
+    else if (t === 'prevues') dansObjet(S.planif.prevues = S.planif.prevues || {});
+    else if (t === 'pointage') dansObjet(S.pointages = S.pointages || {});
+    else if (t === 'reglages' && v !== undefined) S.reglages = Fusion.estObjet(S.reglages) ? Fusion.majEnPlace(S.reglages, v) : Fusion.clone(v);
+  }
+  function tousLesDocs() {
+    const l = [];
+    Object.keys(S.seances).forEach((k) => l.push('seance:' + k));
+    Object.keys(S.fiches).forEach((k) => l.push('fiche:' + k));
+    (S.bibliotheque || []).forEach((x) => l.push('biblio:' + x.id));
+    (S.planif.entries || []).forEach((x) => l.push('entry:' + x.id));
+    Object.keys(S.planif.cibles || {}).forEach((k) => l.push('cible:' + k));
+    Object.keys(S.planif.prevues || {}).forEach((k) => l.push('prevues:' + k));
+    Object.keys(S.pointages || {}).forEach((k) => l.push('pointage:' + k));
+    if (S.reglages) l.push('reglages');
+    return l;
+  }
+  function initSynchro(rev) {
+    ombres = new Map(); syncRev = +rev || 0; S.syncRev = syncRev;
+    tousLesDocs().forEach((cle) => ombres.set(cle, pourOp(cle, lireLocal(cle))));
+  }
+  /* Une modification de document : on envoie l'avant (dernière version connue) et l'après */
+  function envoyerDoc(cle, op, champ, val) {
+    if (!(Api.actif() && role === 's')) { Store.op(Object.assign(op, { [champ]: val })); return; }
+    const apres = pourOp(cle, val), avant = ombres.has(cle) ? ombres.get(cle) : null;
+    if (avant !== null && Fusion.egal(avant, apres)) return; // rien n'a changé
+    ombres.set(cle, apres);
+    Store.op(Object.assign(op, { [champ]: apres, avant, cleDoc: cle }));
+  }
+  /* Modification reçue d'un autre coach (v = null : document supprimé). Renvoie vrai si l'affichage change. */
+  function appliquerDistant(cle, v) {
+    const loc = lireLocal(cle), t = v === null ? undefined : v;
+    const file = Api.attente().filter((o) => o.cleDoc === cle);
+    const dernier = file[file.length - 1];
+    let res;
+    if (!file.length) res = t; // rien en attente sur ce document : le serveur fait foi (il contient tout ce que j'ai envoyé)
+    else if (/\.del$/.test(dernier.op)) res = undefined; // je viens de le supprimer
+    else if (t === undefined || loc === undefined) res = loc; // supprimé ailleurs mais je le modifie : mon envoi le recrée
+    else {
+      // mes modifications pas encore envoyées, par-dessus la version du serveur (valeur simple : la mienne)
+      const premier = file.find((o) => 'avant' in o);
+      res = !premier ? loc : Fusion.fusion(premier.avant !== null ? premier.avant : undefined, pourOp(cle, loc), t);
+      if (premier && cle.startsWith('seance:')) res.crs = t.crs || {};
+    }
+    // mon compte rendu pas encore envoyé reste affiché tel que je l'écris
+    if (res && cle.startsWith('seance:') && loc && loc.crs && loc.crs[Store.moi()] && Api.attente().some((o) => o.op === 'cr.put' && 'seance:' + o.iso === cle)) {
+      res.crs = Object.assign({}, res.crs, { [Store.moi()]: loc.crs[Store.moi()] });
+    }
+    const change = !Fusion.egal(loc, res);
+    if (change) ecrireLocal(cle, res);
+    if (res === undefined) ombres.delete(cle); else ombres.set(cle, pourOp(cle, lireLocal(cle)));
+    return change;
+  }
+
   const Store = {
     load() {
       if (Api.actif()) { S = VIDE(); return S; }
@@ -67,13 +153,41 @@
       try {
         const d = await Api.appel('staff.charger', auth);
         const c = cache('s');
-        S = Api.enAttente() && c ? c : Object.assign(VIDE(), d);
-        S.admin = d.admin; Store.setMoi(d.moi); Store.save();
+        const garderCache = Api.enAttente() && c;
+        S = garderCache ? c : Object.assign(VIDE(), d);
+        S.admin = d.admin; Store.setMoi(d.moi);
+        // synchro : à partir de la version chargée (ou de celle du cache, pour récupérer ce qui a changé depuis)
+        initSynchro(garderCache ? c.syncRev : d.rev);
+        syncOff = d.rev === undefined; // serveur d'avant la v0.9 : pas de synchro
+        Store.save();
       } catch (e) {
         if (e.serveur) throw e;
-        const c = cache('s'); if (c) S = c; else throw new Error('Pas de réseau');
+        const c = cache('s'); if (c) { S = c; initSynchro(c.syncRev); } else throw new Error('Pas de réseau');
       }
     },
+    /* Synchro entre coachs : envoie d'abord mes modifications, puis récupère celles des autres depuis la dernière fois.
+       « ou » : le document ouvert par ce coach (pour afficher « Anaïs est aussi sur cette séance »). */
+    async synchro(ou) {
+      if (!Api.actif() || role !== 's' || syncOff || enSync) return null;
+      enSync = true;
+      try {
+        await Api.vider();
+        const r = await Api.appel('staff.sync', { session: auth.session, depuis: syncRev, ou: ou || '' });
+        if (r.recharger) { location.reload(); return null; }
+        const changes = [];
+        (r.docs || []).forEach((d) => { if (appliquerDistant(d.cle, d.v)) changes.push(d); });
+        syncRev = r.rev; S.syncRev = syncRev; presents = r.ici || [];
+        Store.save();
+        return { changes, ici: presents };
+      } catch (e) {
+        if (e.serveur && /Action inconnue/.test(e.message)) syncOff = true; // le serveur n'a pas encore la v0.9
+        else if (e.serveur && /Session|Accès retiré/.test(e.message)) window.dispatchEvent(new CustomEvent('f18-auth', { detail: e.message }));
+        return null;
+      } finally { enSync = false; }
+    },
+    /* Les autres coachs ouverts sur ce document (identifiants) */
+    presents(cle) { return presents.filter((p) => p.ou === cle && p.id !== Store.moi()).map((p) => p.id); },
+    synchroActive() { return Api.actif() && role === 's' && !syncOff; },
     estAdmin() { return Api.actif() ? !!S.admin : !!(Store.staffById(Store.moi()) || {}).admin; },
     reset() { localStorage.removeItem(KEY); return Store.load(); },
     get s() { return S; },
@@ -96,8 +210,8 @@
 
     /* Séances F-18 */
     seance(iso) { return S.seances[iso] || null; },
-    saveSeance(iso, s) { S.seances[iso] = s; Store.save(); Store.op({ op: 'seance.put', iso, s: sansCrs(s) }); },
-    deleteSeance(iso) { delete S.seances[iso]; Store.save(); Store.op({ op: 'seance.del', iso }); },
+    saveSeance(iso, s) { S.seances[iso] = s; Store.save(); envoyerDoc('seance:' + iso, { op: 'seance.put', iso }, 's', s); },
+    deleteSeance(iso) { delete S.seances[iso]; ombres.delete('seance:' + iso); Store.save(); Store.op({ op: 'seance.del', iso, cleDoc: 'seance:' + iso }); },
     dates() { return Object.keys(S.seances).sort(); },
     nextNum() { return Math.max(0, ...Object.values(S.seances).map((s) => s.num || 0)) + 1; },
     duree(s) { return s ? s.blocs.reduce((t, b) => t + (+b.duree || 0) + (+b.eau || 0), 0) : 0; },
@@ -116,13 +230,13 @@
 
     /* Fiches situation */
     fiche(id) { return S.fiches[id] || null; },
-    saveFiche(f) { S.fiches[f.id] = f; Store.save(); Store.op({ op: 'fiche.put', f }); },
-    deleteFiche(id) { delete S.fiches[id]; Store.save(); Store.op({ op: 'fiche.del', id }); },
+    saveFiche(f) { S.fiches[f.id] = f; Store.save(); envoyerDoc('fiche:' + f.id, { op: 'fiche.put' }, 'f', f); },
+    deleteFiche(id) { delete S.fiches[id]; ombres.delete('fiche:' + id); Store.save(); Store.op({ op: 'fiche.del', id, cleDoc: 'fiche:' + id }); },
 
     /* Bibliothèque de situations prêtes à l'emploi */
     biblio() { return S.bibliotheque || (S.bibliotheque = []); },
-    saveBiblio(b) { const l = Store.biblio(); const i = l.findIndex((x) => x.id === b.id); if (i >= 0) l[i] = b; else l.push(b); Store.save(); Store.op({ op: 'biblio.put', b }); },
-    deleteBiblio(id) { S.bibliotheque = Store.biblio().filter((x) => x.id !== id); Store.save(); Store.op({ op: 'biblio.del', id }); },
+    saveBiblio(b) { const l = Store.biblio(); const i = l.findIndex((x) => x.id === b.id); if (i >= 0) l[i] = b; else l.push(b); Store.save(); envoyerDoc('biblio:' + b.id, { op: 'biblio.put' }, 'b', b); },
+    deleteBiblio(id) { S.bibliotheque = Store.biblio().filter((x) => x.id !== id); ombres.delete('biblio:' + id); Store.save(); Store.op({ op: 'biblio.del', id, cleDoc: 'biblio:' + id }); },
 
     /* Planification : entrées datées par agenda (temps forts, PP salle, PP terrain, collectif, 3/4, avants…)
        et sRPE cible par semaine (clé = lundi) */
@@ -140,13 +254,13 @@
     agenda(id) { return Store.AGENDAS.find((a) => a.id === id) || { id, label: id, couleur: '#6B6862' }; },
     entries(debut, fin) { return (S.planif.entries || []).filter((e) => e.fin >= debut && e.debut <= fin); },
     events(debut, fin) { return Store.entries(debut, fin).filter((e) => e.agenda === 'tf'); },
-    saveEntry(e) { const l = S.planif.entries; const i = l.findIndex((x) => x.id === e.id); if (i >= 0) l[i] = e; else l.push(e); Store.save(); Store.op({ op: 'entry.put', e }); },
-    deleteEntry(id) { S.planif.entries = S.planif.entries.filter((x) => x.id !== id); Store.save(); Store.op({ op: 'entry.del', id }); },
+    saveEntry(e) { const l = S.planif.entries; const i = l.findIndex((x) => x.id === e.id); if (i >= 0) l[i] = e; else l.push(e); Store.save(); envoyerDoc('entry:' + e.id, { op: 'entry.put' }, 'e', e); },
+    deleteEntry(id) { S.planif.entries = S.planif.entries.filter((x) => x.id !== id); ombres.delete('entry:' + id); Store.save(); Store.op({ op: 'entry.del', id, cleDoc: 'entry:' + id }); },
     /* sRPE cible et séances prévues : pour les joueuses du Pôle Espoir */
     cible(lundi) { return (S.planif.cibles || {})[lundi] || ''; },
     prevues(lundi) { return (S.planif.prevues || {})[lundi] || ''; },
-    setPrevues(lundi, v) { S.planif.prevues = S.planif.prevues || {}; if (v === '' || v == null) delete S.planif.prevues[lundi]; else S.planif.prevues[lundi] = +v; Store.save(); Store.op({ op: 'prevues.put', lundi, v: v === '' || v == null ? '' : +v }); },
-    setCible(lundi, v) { S.planif.cibles = S.planif.cibles || {}; if (v === '' || v == null) delete S.planif.cibles[lundi]; else S.planif.cibles[lundi] = +v; Store.save(); Store.op({ op: 'cible.put', lundi, v: v === '' || v == null ? '' : +v }); },
+    setPrevues(lundi, v) { S.planif.prevues = S.planif.prevues || {}; if (v === '' || v == null) delete S.planif.prevues[lundi]; else S.planif.prevues[lundi] = +v; Store.save(); Store.op({ op: 'prevues.put', lundi, v: v === '' || v == null ? '' : +v, cleDoc: 'prevues:' + lundi }); },
+    setCible(lundi, v) { S.planif.cibles = S.planif.cibles || {}; if (v === '' || v == null) delete S.planif.cibles[lundi]; else S.planif.cibles[lundi] = +v; Store.save(); Store.op({ op: 'cible.put', lundi, v: v === '' || v == null ? '' : +v, cleDoc: 'cible:' + lundi }); },
 
     /* Joueuses (codes seulement) */
     joueuses() { return S.joueuses; },
@@ -230,7 +344,7 @@
 
     /* Réglages (seuil d'alerte SEF en écarts-types sous la moyenne de la joueuse) */
     reglages() { S.reglages = S.reglages || { seuilZ: 1.5 }; return S.reglages; },
-    setSeuilZ(z) { Store.reglages().seuilZ = +z; Store.save(); Store.op({ op: 'reglages.put', r: Store.reglages() }); },
+    setSeuilZ(z) { Store.reglages().seuilZ = +z; Store.save(); Store.op({ op: 'reglages.put', r: Store.reglages(), cleDoc: 'reglages' }); },
 
     /* Alertes : pas de seuil officiel pour ce questionnaire (World Rugby : comparer la joueuse à elle-même ;
        une alerte ouvre une discussion, elle ne change pas la charge toute seule).
@@ -264,7 +378,7 @@
 
     /* Pointage sur le terrain (mode terrain) : corrige la présence déclarée */
     pointage(iso, code) { return ((S.pointages || {})[iso] || {})[code]; },
-    setPointage(iso, code, v) { S.pointages = S.pointages || {}; S.pointages[iso] = S.pointages[iso] || {}; if (v == null) delete S.pointages[iso][code]; else S.pointages[iso][code] = v; Store.save(); Store.op({ op: 'pointage.put', iso, data: S.pointages[iso] }); },
+    setPointage(iso, code, v) { S.pointages = S.pointages || {}; S.pointages[iso] = S.pointages[iso] || {}; if (v == null) delete S.pointages[iso][code]; else S.pointages[iso][code] = v; Store.save(); envoyerDoc('pointage:' + iso, { op: 'pointage.put', iso }, 'data', S.pointages[iso]); },
 
     /* Noms des joueuses : uniquement sur cet appareil du staff */
     noms() { try { return JSON.parse(localStorage.getItem(NOMS)) || {}; } catch (e) { return {}; } },

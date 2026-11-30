@@ -8,7 +8,7 @@
   let file = [];
   try { file = JSON.parse(localStorage.getItem(FILE)) || []; } catch (e) { file = []; }
   const sauver = () => localStorage.setItem(FILE, JSON.stringify(file));
-  let enCours = null;
+  let enCours = null, enVol = 0; // enVol : nombre d'envois en tête de file partis vers le serveur
 
   const Api = {
     actif: () => !!C.api,
@@ -18,8 +18,23 @@
       if (!j.ok) { const e = new Error(j.erreur || 'Erreur du serveur'); e.serveur = true; throw e; }
       return j.data;
     },
-    ajouter(action, auth, op) { file.push({ action, auth, op }); sauver(); signaler(); Api.vider(); },
+    /* v0.9 : une nouvelle modification d'un document encore en attente remplace l'« après » de l'envoi en attente
+       (on garde son « avant ») : une seule requête au lieu d'une par lettre tapée. */
+    ajouter(action, auth, op) {
+      if (op && op.cleDoc) {
+        const a = JSON.stringify(auth);
+        for (let i = file.length - 1; i >= enVol; i--) {
+          const x = file[i];
+          if (!x.op || x.op.cleDoc !== op.cleDoc) continue;
+          if (x.action === action && x.op.op === op.op && JSON.stringify(x.auth) === a) { x.op = 'avant' in x.op ? Object.assign({}, op, { avant: x.op.avant }) : op; sauver(); Api.vider(); return; }
+          break;
+        }
+      }
+      file.push({ action, auth, op }); sauver(); signaler(); Api.vider();
+    },
     enAttente: () => file.length,
+    /* Modifications pas encore confirmées par le serveur (y compris celles en cours d'envoi) */
+    attente: () => file.map((x) => x.op).filter(Boolean),
     vider() {
       if (enCours) return enCours;
       if (!file.length) return Promise.resolve();
@@ -30,6 +45,7 @@
             const t = file[0], cle = JSON.stringify(t.auth);
             const lot = [];
             for (const x of file) { if (x.action === t.action && JSON.stringify(x.auth) === cle && lot.length < 25) lot.push(x); else break; }
+            enVol = lot.length;
             try {
               await Api.appel(t.action, Object.assign({}, t.auth, { ops: lot.map((x) => x.op) }));
             } catch (e) {
@@ -37,9 +53,9 @@
               if (/Session|Accès retiré|Lien inconnu/.test(e.message)) { window.dispatchEvent(new CustomEvent('f18-auth', { detail: e.message })); throw e; }
               U.toast('Une modification a été refusée : ' + e.message);
             }
-            file.splice(0, lot.length); sauver();
+            file.splice(0, lot.length); enVol = 0; sauver();
           }
-        } catch (e) { /* on réessaiera */ } finally { enCours = null; signaler(); }
+        } catch (e) { /* on réessaiera */ } finally { enVol = 0; enCours = null; signaler(); }
       })();
       return enCours;
     },

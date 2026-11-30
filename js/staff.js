@@ -38,7 +38,7 @@
             if (!id) { echec('Code incorrect'); return; }
             unlocked = true; document.removeEventListener('keydown', onKey);
             if (Store.enLigne()) { chargement(); await Store.chargerStaff(); }
-            render();
+            render(); demarrerSynchro();
           } catch (e) { echec(e.message); }
         }, 120);
       }
@@ -164,10 +164,11 @@
       h('button', { class: 'icon-btn', onclick: nav(-1), 'aria-label': 'Jour précédent' }, '‹'),
       h('div', { class: 'day-id' },
         h('div', { class: 'kicker red' }, s ? `SÉANCE ${s.num}` : 'PAS DE SÉANCE', s ? pubMini(s) : null),
-        h('div', { class: 'h-day' }, cap(U.fmtLong(iso)) + ' ' + iso.slice(0, 4))),
+        h('div', { class: 'h-day' }, cap(U.fmtLong(iso)) + ' ' + iso.slice(0, 4)),
+        s ? (() => { const slot = h('div', { class: 'ici-slot', 'data-cle': 'seance:' + iso }); remplirPresence(slot); return slot; })() : null),
       h('button', { class: 'icon-btn', onclick: nav(1), 'aria-label': 'Jour suivant' }, '›'),
       h('div', { class: 'dtabs' }, dt('seance', 'Séance', !s), dt('builder', 'Builder'), dt('cr', 'Compte rendu', !s || !passe))),
-      evs.length ? h('div', { class: 'week-evs' }, evs.map((e) => h('span', { class: 'ev ' + e.type }, `${e.texte} · ${U.fmtDM(e.debut)}`))) : null);
+      evs.length ? h('div', { class: 'week-evs' }, evs.map((e) => h('span', { class: 'ev ' + e.type }, `${e.texte} · ${U.fmtDM(e.debut)}`))) : '');
 
     if (dayTab === 'seance' && s) seanceView(box, s, iso, mobile);
     else if (dayTab === 'cr' && s && passe) compteRendu(box, s, iso);
@@ -1129,7 +1130,7 @@
     const aller = (k, enEau) => { i = Math.max(0, Math.min(s.blocs.length - 1, k)); eau = !!enEau; restant = (eau ? +s.blocs[i].eau : +s.blocs[i].duree) * 60; draw(); };
     const fin = () => { bip(); if (!eau && +s.blocs[i].eau && i < s.blocs.length - 1) aller(i, true); else if (i < s.blocs.length - 1) aller(eau ? i + 1 : i + 1, false); else { run = false; draw(); } };
     const start = () => { run = !run; if (run && !tick) tick = setInterval(() => { if (!run) return; restant--; if (restant <= 0) fin(); else majChrono(); }, 1000); draw(); };
-    const fermer = () => { clearInterval(tick); if (lock) lock.release().catch(() => {}); ov.remove(); render(); };
+    const fermer = () => { clearInterval(tick); if (lock) lock.release().catch(() => {}); ov.remove(); terrainIso = null; terrainRedraw = null; render(); };
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { lock = l; }).catch(() => {});
     let chronoEl = null;
     const mmss = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.max(0, t) % 60).padStart(2, '0')}`;
@@ -1170,10 +1171,83 @@
           h('button', { class: 'btn ghost-dark', onclick: () => aller(eau ? i : i - 1, false) }, '‹ Précédent'),
           h('button', { class: 'btn red big', onclick: start }, run ? 'Pause' : 'Démarrer'),
           h('button', { class: 'btn ghost-dark', onclick: () => (!eau && +b.eau && i < s.blocs.length - 1 ? aller(i, true) : aller(i + 1, false)) }, 'Suivant ›')),
-        suiv && !eau ? h('div', { class: 't-next' }, `Ensuite : ${+b.eau ? `eau ${b.eau}', puis ` : ''}bloc ${i + 2} · ${U.formatLabel(suiv.format)} · ${suiv.duree}' · ${suiv.lanes.map((l) => l.titre.split('\n')[0]).join(' / ')}`) : null);
+        suiv && !eau ? h('div', { class: 't-next' }, `Ensuite : ${+b.eau ? `eau ${b.eau}', puis ` : ''}bloc ${i + 2} · ${U.formatLabel(suiv.format)} · ${suiv.duree}' · ${suiv.lanes.map((l) => l.titre.split('\n')[0]).join(' / ')}`) : '');
     }
     document.body.appendChild(ov);
     draw();
+    terrainIso = iso; terrainRedraw = draw; // pointage d'un autre coach : visible tout de suite (v0.9)
+  }
+
+  /* ---------- Synchro entre coachs (v0.9) ----------
+     Toutes les 10 secondes (et au retour sur l'appli), les modifications des autres coachs arrivent toutes seules.
+     L'écran se redessine sans faire perdre ce qu'on fait : il attend la fin de la saisie, d'un glisser-déposer
+     ou d'une fenêtre ouverte, et garde la position de défilement. */
+  let aRafraichir = false, pointeurBas = false, terrainIso = null, terrainRedraw = null, minuteur = null;
+  const vuToast = {};
+  document.addEventListener('pointerdown', () => { pointeurBas = true; }, true);
+  const relache = () => { pointeurBas = false; setTimeout(rafraichirSiPossible, 250); };
+  document.addEventListener('pointerup', relache, true);
+  document.addEventListener('pointercancel', relache, true);
+  document.addEventListener('focusout', () => setTimeout(rafraichirSiPossible, 250));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  function docOuvert() {
+    if (terrainIso) return 'seance:' + terrainIso;
+    if (tab === 'cal' && selIso && Store.seance(selIso)) return 'seance:' + selIso;
+    return null;
+  }
+  function demarrerSynchro() {
+    if (minuteur || !Store.synchroActive()) return;
+    minuteur = setInterval(tick, 10000);
+    tick();
+  }
+  async function tick() {
+    if (!unlocked || document.hidden || !Store.synchroActive()) return;
+    const r = await Store.synchro(docOuvert());
+    if (!r) return;
+    majPresence();
+    if (r.changes.length) {
+      if (terrainRedraw && r.changes.some((c) => c.cle === 'pointage:' + terrainIso)) terrainRedraw();
+      aRafraichir = true;
+      // un changement qui modifie mon écran vient d'un autre coach ; « par » est le dernier à avoir écrit (parfois moi)
+      const c = r.changes.find((x) => x.cle === docOuvert());
+      if (c) {
+        const autres = Store.presents(c.cle);
+        const qui = c.par && c.par !== Store.moi() ? c.par : autres.length === 1 ? autres[0] : '';
+        const nom = qui ? (Store.staffById(qui) || { nom: qui }).nom : 'Un autre coach';
+        if (!vuToast[nom] || Date.now() - vuToast[nom] > 60000) { vuToast[nom] = Date.now(); U.toast(`${nom} a modifié cette séance`); }
+      }
+    }
+    rafraichirSiPossible();
+  }
+  function peutRafraichir() {
+    const a = document.activeElement;
+    if (a && a !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
+    return !(pointeurBas || document.querySelector('.modal-back, .terrain, .dragging'));
+  }
+  const DEFILE = ['.ps-scroll', '.bib-list', '.table-wrap', '.cr-grid'];
+  function rafraichirSiPossible() {
+    if (!aRafraichir || !unlocked || !(location.hash || '').startsWith('#/staff') || !peutRafraichir()) return;
+    aRafraichir = false;
+    const y = window.scrollY;
+    const pos = DEFILE.flatMap((sel) => [...document.querySelectorAll(sel)].map((el, i) => ({ sel, i, t: el.scrollTop, l: el.scrollLeft })));
+    render();
+    const remettre = () => {
+      window.scrollTo(0, y);
+      pos.forEach((p) => { const el = document.querySelectorAll(p.sel)[p.i]; if (el) { el.scrollTop = p.t; el.scrollLeft = p.l; } });
+    };
+    remettre(); requestAnimationFrame(() => requestAnimationFrame(remettre));
+  }
+  /* « Anaïs est aussi sur cette séance » */
+  function majPresence() { document.querySelectorAll('.ici-slot').forEach(remplirPresence); }
+  function remplirPresence(el) {
+    const ids = Store.presents(el.dataset.cle);
+    U.clear(el);
+    if (!ids.length) return;
+    const noms = ids.map((id) => (Store.staffById(id) || { nom: id }).nom);
+    const qui = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]} sont` : `${noms[0]} est`;
+    el.append(h('span', { class: 'ici' },
+      ids.map((id) => h('i', { class: 'ici-pt', style: { background: (Store.staffById(id) || {}).couleur || '#6B6862' } })),
+      `${qui} aussi sur cette séance`));
   }
 
   /* Envois en attente (mode en ligne) : affichés dans la barre du haut */
@@ -1192,7 +1266,7 @@
         try { await Store.chargerStaff(); unlocked = true; } catch (e) { Store.deconnexion(); login(e.message === 'Session expirée' ? 'Session expirée : retape ton code' : null); return; }
       }
       if (!unlocked) { login(); return; }
-      render();
+      render(); demarrerSynchro();
     },
     onResize() { const m = U.isMobile(); if (unlocked && lastMobile !== null && lastMobile !== m && tab !== 'cal') render(); lastMobile = m; },
   };
