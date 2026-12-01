@@ -126,7 +126,7 @@
   }
 
   function nouvelleSeance() {
-    return { num: Store.nextNum(), titre: '', motDuJour: '', effectif: { sc: '' }, terrain: [], blocs: [], publiee: false };
+    return { num: Store.nextNum(), titre: '', motDuJour: '', terrain: [], blocs: [], publiee: false };
   }
   /* Copie d'une séance vers une autre date : elle repart en brouillon */
   const copieSeance = (src) => { const c = clone(src); c.num = Store.nextNum(); c.publiee = false; delete c.crs; return c; };
@@ -253,7 +253,6 @@
       const infos = h('div', { class: 'meta' });
       const majInfos = () => { infos.textContent = `Durée totale : ${U.fmtDuree(Store.duree(s))} · Combat max : niveau ${Store.contactMax(s) || '-'}`; };
       majInfos();
-      s.effectif = s.effectif || { sc: '' };
       const ef = Store.effectif(iso, s);
       editor.append(pubBar(s, iso));
       editor.append(h('div', { class: 'panel' },
@@ -265,7 +264,6 @@
         h('div', { class: 'eff-auto' },
           h('span', { class: 'lv-k' }, 'Effectif'),
           h('span', {}, `OK ${ef.ok}${ef.ret ? ` (dont ${ef.ret} en retard)` : ''} · BL ${ef.bl} · ABS ${ef.abs} · ${ef.sansReponse} sans réponse`),
-          h('label', { class: 'eff-k row' }, 'SC', inp(s.effectif, 'sc', { num: true, a: { type: 'number', min: 0, class: 'input sm num' } })),
           h('span', { class: 'note nomargin' }, 'Rempli par les réponses de présence des joueuses.')),
         infos,
         h('div', { class: 'row gap' },
@@ -1179,7 +1177,8 @@
   }
 
   /* ---------- Synchro entre coachs (v0.9) ----------
-     Toutes les 10 secondes (et au retour sur l'appli), les modifications des autres coachs arrivent toutes seules.
+     Toutes les 10 secondes, toutes les 2 s quand un autre coach est sur la même séance (v0.10), et au retour sur l'appli,
+     les modifications des autres coachs arrivent toutes seules.
      L'écran se redessine sans faire perdre ce qu'on fait : il attend la fin de la saisie, d'un glisser-déposer
      ou d'une fenêtre ouverte, et garde la position de défilement. */
   let aRafraichir = false, pointeurBas = false, terrainIso = null, terrainRedraw = null, minuteur = null;
@@ -1195,10 +1194,17 @@
     if (tab === 'cal' && selIso && Store.seance(selIso)) return 'seance:' + selIso;
     return null;
   }
+  /* v0.10 : toutes les 2 s quand un autre coach est sur la même séance (travail à plusieurs), toutes les 10 s sinon.
+     Rien ne part quand l'appli est en arrière-plan. */
   function demarrerSynchro() {
     if (minuteur || !Store.synchroActive()) return;
-    minuteur = setInterval(tick, 10000);
-    tick();
+    boucleSynchro();
+  }
+  async function boucleSynchro() {
+    minuteur = true;
+    try { await tick(); } catch (e) { /* on réessaiera au prochain tour */ }
+    const ouvert = docOuvert();
+    minuteur = setTimeout(boucleSynchro, ouvert && Store.presents(ouvert).length ? 2000 : 10000);
   }
   async function tick() {
     if (!unlocked || document.hidden || !Store.synchroActive()) return;

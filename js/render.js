@@ -190,7 +190,7 @@
     o += header(`SÉANCE ${s.num || ''} · ${U.fmtLong(iso).toUpperCase()}`, s.titre || 'Objectif de la séance', [
       { k: 'DURÉE', v: U.fmtDuree(Store.duree(s)) },
       cmax ? { k: 'COMBAT MAX', fist: cmax, sub: U.COMBAT[cmax], w: 178 } : { k: 'COMBAT MAX', v: '-' },
-      { k: 'EFFECTIF', w: 236, lines: rep ? [`OK ${e.ok}${e.ret ? ` (dont ${e.ret} en retard)` : ''}`, `BL ${e.bl} · ABS ${e.abs}${e.sc !== '' ? ` · SC ${e.sc}` : ''}`] : ['Pas encore de réponse', ''] },
+      { k: 'EFFECTIF', w: 236, lines: rep ? [`OK ${e.ok}${e.ret ? ` (dont ${e.ret} en retard)` : ''}`, `BL ${e.bl} · ABS ${e.abs}`] : ['Pas encore de réponse', ''] },
     ]);
     // titres de partie
     o += sectionTitle(36, 204, 1160, 'DÉROULÉ');
@@ -246,10 +246,81 @@
     return { svg: o + '</svg>', w: W, h: H, images: [{ src: window.LOGO_SRR, x: 36, y: 22, w: 106, h: 106 }].concat(IMGS) };
   }
 
-  /* ---------- Schéma de situation ---------- */
+  /* ---------- Schéma de situation ----------
+     Ordre de dessin : zones de jeu (avec leurs cotes), lignes nommées, flèches, puis joueuses et objets par-dessus. */
+  const f1 = (n) => n.toFixed(1);
+  const fmtM = (v) => `${String(v).replace('.', ',')} m`;
+
+  /* Étiquette de cote : pastille noire, texte blanc, couchée le long d'un côté vertical */
+  function pill(cx, cy, txt, fs, vertical, hit) {
+    ctx.font = `700 ${fs}px ${DIN}`;
+    const pw = ctx.measureText(txt).width + 14, ph = Math.round(fs + 6);
+    const tr = vertical ? ` transform="rotate(-90 ${f1(cx)} ${f1(cy)})"` : '';
+    return `<g${tr}><rect x="${f1(cx - pw / 2)}" y="${f1(cy - ph / 2)}" width="${f1(pw)}" height="${ph}" rx="${ph / 2}" fill="${INK}" stroke="#fff" stroke-width="1.5"${hit}/>` +
+      `<text x="${f1(cx)}" y="${f1(cy + fs * 0.35)}" text-anchor="middle" font-family="${DIN}" font-size="${fs}" font-weight="700" fill="#fff" pointer-events="none">${X(txt)}</text></g>`;
+  }
+
+  /* Zone de jeu : rectangle blanc, et ses dimensions en cotes comme sur un plan (dessous et à gauche si la place le permet) */
+  function zoneSvg(z, i, x, y, w, h, opts) {
+    const zx = x + z.x * w, zy = y + z.y * h, zw = z.w * w, zh = z.h * h;
+    const col = opts.sel === 'z' + i ? '#FFD200' : '#FFFFFF';
+    const hit = opts.edit ? ` data-hit="z${i}"` : '';
+    let s = `<rect x="${f1(zx)}" y="${f1(zy)}" width="${f1(zw)}" height="${f1(zh)}" fill="#FFFFFF" fill-opacity=".10" stroke="${col}" stroke-width="3" pointer-events="none"/>`;
+    if (opts.edit) s += `<rect x="${f1(zx)}" y="${f1(zy)}" width="${f1(zw)}" height="${f1(zh)}" fill="none" stroke="transparent" stroke-width="16"${hit}/>`;
+    const fs = opts.cs || 18, d = 18, t = 6, m = fs / 2 + 6;
+    if (+z.dimH > 0) {
+      let yc = zy + zh + d;
+      if (yc + m > y + h) yc = zy - d - m >= y ? zy - d : zy + zh - d;
+      s += `<path d="M${f1(zx)} ${f1(yc)}H${f1(zx + zw)}M${f1(zx)} ${f1(yc - t)}V${f1(yc + t)}M${f1(zx + zw)} ${f1(yc - t)}V${f1(yc + t)}" stroke="${col}" stroke-width="2" fill="none" pointer-events="none"/>`;
+      s += pill(zx + zw / 2, yc, fmtM(z.dimH), fs, false, hit);
+    }
+    if (+z.dimV > 0) {
+      let xc = zx - d;
+      if (xc - m < x) xc = zx + zw + d + m <= x + w ? zx + zw + d : zx + d;
+      s += `<path d="M${f1(xc)} ${f1(zy)}V${f1(zy + zh)}M${f1(xc - t)} ${f1(zy)}H${f1(xc + t)}M${f1(xc - t)} ${f1(zy + zh)}H${f1(xc + t)}" stroke="${col}" stroke-width="2" fill="none" pointer-events="none"/>`;
+      s += pill(xc, zy + zh / 2, fmtM(z.dimV), fs, true, hit);
+    }
+    return s;
+  }
+
+  /* Ligne nommée (ligne du terrain de rugby ou ligne libre) : trait blanc plein ou pointillé, nom écrit le long du trait */
+  function ligneSvg(l, i, x, y, w, h, opts) {
+    let x1 = x + l.x1 * w, y1 = y + l.y1 * h, x2 = x + l.x2 * w, y2 = y + l.y2 * h;
+    const col = opts.sel === 'l' + i ? '#FFD200' : '#FFFFFF';
+    const dash = l.style === 'pointille' ? ' stroke-dasharray="12 9"' : '';
+    let s = `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${col}" stroke-width="3"${dash} pointer-events="none"/>`;
+    if (opts.edit) s += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="transparent" stroke-width="20" data-hit="l${i}"/>`;
+    if (l.nom) {
+      // le nom se lit de gauche à droite (ou de bas en haut), au départ du trait, au-dessus ; en dessous s'il sortirait du schéma
+      if (x2 < x1 - 0.5 || (Math.abs(x2 - x1) <= 0.5 && y2 > y1)) [x1, y1, x2, y2] = [x2, y2, x1, y1];
+      const a = Math.atan2(y2 - y1, x2 - x1), c = Math.cos(a), sn = Math.sin(a);
+      const fs = (opts.fs || 20) - 2;
+      let px = x1 + 10 * c + 8 * sn, py = y1 + 10 * sn - 8 * c;
+      if (px - fs < x || py - fs < y || px > x + w - 4 || py > y + h - 4) { px = x1 + 10 * c - (fs + 4) * sn; py = y1 + 10 * sn + (fs + 4) * c; }
+      s += `<text x="${f1(px)}" y="${f1(py)}" transform="rotate(${f1(a * 180 / Math.PI)} ${f1(px)} ${f1(py)})" font-family="${DIN}" font-size="${fs}" font-weight="700" fill="${col}" letter-spacing="0.5" paint-order="stroke" stroke="${INK}" stroke-width="3"${opts.edit ? ` data-hit="l${i}"` : ''}>${X(l.nom)}</text>`;
+    }
+    return s;
+  }
+
+  /* Poignées de l'élément sélectionné (éditeur) : extrémités d'une flèche ou d'une ligne, coins d'une zone */
+  function poignees(sc, x, y, w, h, sel) {
+    if (!sel) return '';
+    const k = sel[0], o = ({ f: sc.fleches, l: sc.lignes, z: sc.zones }[k] || [])[+sel.slice(1)];
+    if (!o) return '';
+    if (k === 'z') {
+      const zx = x + o.x * w, zy = y + o.y * h, zw = o.w * w, zh = o.h * h;
+      return [['nw', zx, zy], ['ne', zx + zw, zy], ['sw', zx, zy + zh], ['se', zx + zw, zy + zh]]
+        .map(([id, px, py]) => `<rect x="${f1(px - 8)}" y="${f1(py - 8)}" width="16" height="16" rx="3" fill="#FFD200" stroke="${INK}" stroke-width="2" data-hit="${sel}:${id}"/>`).join('');
+    }
+    return [['a', o.x1, o.y1], ['b', o.x2, o.y2]]
+      .map(([id, px, py]) => `<circle cx="${f1(x + px * w)}" cy="${f1(y + py * h)}" r="9" fill="#FFD200" stroke="${INK}" stroke-width="2" data-hit="${sel}:${id}"/>`).join('');
+  }
+
   function schemaInner(sc, x, y, w, h, opts = {}) {
     let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${FIELD}"/>`;
     const P = (px, py) => [x + px * w, y + py * h];
+    (sc.zones || []).forEach((z, i) => { s += zoneSvg(z, i, x, y, w, h, opts); });
+    (sc.lignes || []).forEach((l, i) => { s += ligneSvg(l, i, x, y, w, h, opts); });
     (sc.fleches || []).forEach((f, i) => {
       const [x1, y1] = P(f.x1, f.y1), [x2, y2] = P(f.x2, f.y2);
       const dash = f.k === 'course' ? ' stroke-dasharray="12 9"' : '';
@@ -265,6 +336,11 @@
       const r = opts.r || 17;
       if (it.t === 'att' || it.t === 'def') {
         s += ring + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${it.t === 'att' ? ATT : DEF}" stroke="#fff" stroke-width="3"${hit}/>`;
+      } else if (it.t === 'anim') {
+        // animateur : carré noir marqué « A », le même quel que soit le coach
+        const a = r * 0.95;
+        s += ring + `<rect x="${f1(cx - a)}" y="${f1(cy - a)}" width="${f1(2 * a)}" height="${f1(2 * a)}" rx="5" fill="${INK}" stroke="#fff" stroke-width="3"${hit}/>` +
+          `<text x="${f1(cx)}" y="${f1(cy + r * 0.44)}" text-anchor="middle" font-family="${DIN}" font-size="${f1(r * 1.3)}" font-weight="700" fill="#fff" pointer-events="none">A</text>`;
       } else if (it.t === 'ballon') {
         s += ring + `<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.85}" ry="${r * 0.55}" fill="#fff" stroke="${INK}" stroke-width="2.5" transform="rotate(-30 ${cx} ${cy})"${hit}/>`;
       } else if (it.t === 'plot') {
@@ -277,6 +353,7 @@
         s += `<text x="${cx}" y="${cy + r + 23}" text-anchor="middle" font-family="${BODY}" font-size="${opts.fs || 20}" font-weight="700" fill="#fff" paint-order="stroke" stroke="${INK}" stroke-width="3">${X(it.label)}</text>`;
       }
     });
+    if (opts.edit) s += poignees(sc, x, y, w, h, opts.sel);
     return s;
   }
 

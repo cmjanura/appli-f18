@@ -63,7 +63,6 @@
   const SEANCE_22 = {
     titre: 'Améliorer la circulation offensive depuis touche et mêlée',
     motDuJour: 'Exigence',
-    effectif: { sc: 2 },
     terrain: [
       { id: 'z1', bloc: 1, x: 0.06, y: 0.07, w: 0.88, h: 0.26 },
       { id: 'z2', bloc: 2, x: 0.06, y: 0.38, w: 0.42, h: 0.24 },
@@ -168,7 +167,7 @@
       const nb = 3 + Math.floor(R() * 3);
       for (let b = 0; b < nb; b++) blocs.push(fromB(pick(pool)));
       blocs.forEach((b, i) => { b.eau = i < blocs.length - 1 ? pick([0, 1, 1, 2]) : 0; });
-      S.seances[d] = { num, titre: pick(TITRES), motDuJour: pick(MOTS), effectif: { sc: '' }, terrain: [], blocs };
+      S.seances[d] = { num, titre: pick(TITRES), motDuJour: pick(MOTS), terrain: [], blocs };
     }
     const s24 = S.seances['2026-11-24'];
     s24.titre = 'Finir sens';

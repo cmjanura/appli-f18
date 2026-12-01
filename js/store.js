@@ -21,7 +21,7 @@
      cible:<lundi>, prevues:<lundi>, pointage:<date>, reglages.
      - ombres : la dernière version locale envoyée ; une modification envoie « avant » et « après », le serveur
        n'applique que ce qui a changé, sur la version la plus récente (fusion.js) ;
-     - toutes les 10 secondes, la version du serveur arrive : elle fait foi, sauf mes modifications encore dans la
+     - toutes les 10 secondes (2 s quand un autre coach est sur la même séance), la version du serveur arrive : elle fait foi, sauf mes modifications encore dans la
        file d'attente, qui sont réappliquées par-dessus (comme le serveur le fera en les recevant). */
   let ombres = new Map(), syncRev = 0, presents = [], syncOff = false, enSync = false;
   const pourOp = (cle, v) => (v !== undefined && cle.startsWith('seance:') ? sansCrs(v) : Fusion.clone(v));
@@ -304,7 +304,7 @@
       return {
         ok: n((p) => p.statut !== 'absent'), ret: n((p) => p.statut === 'retard'),
         bl: n((p) => p.statut === 'absent' && p.motif === 'Blessure'), abs: n((p) => p.statut === 'absent' && p.motif !== 'Blessure'),
-        sc: s && s.effectif && s.effectif.sc !== '' && s.effectif.sc != null ? s.effectif.sc : '', sansReponse: S.joueuses.length - l.length,
+        sansReponse: S.joueuses.length - l.length,
       };
     },
 
