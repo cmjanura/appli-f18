@@ -546,12 +546,16 @@
     const prev = h('div', { class: 'preview' });
     const refresh = U.debounce(() => { prev.innerHTML = Render.inline(Render.fiche(f, s, iso)); }, 120);
     const save = () => { Store.saveFiche(f); refresh(); };
+    const champs = [];
     const fld = (key, label, rows) => {
       const el = h(rows ? 'textarea' : 'input', { class: 'input', rows: rows || null, value: f[key] || '' });
       el.addEventListener('input', () => { f[key] = el.value; save(); });
+      champs.push([el, key]);
       return h('label', { class: 'fld' }, label, el);
     };
     f.schema = f.schema || { items: [], fleches: [] };
+    const schemaEd = SchemaEditor.editor(f.schema, save);
+    const ici = h('div', { class: 'ici-slot', 'data-cle': 'fiche:' + f.id, 'data-quoi': 'fiche' });
     // la situation de la séance qui porte cette fiche (format, temps, intensités pour la bibliothèque)
     const ctx = (() => { for (const b of s.blocs) { const l = b.lanes.find((x) => x.ficheId === f.id); if (l) return { b, l }; } return {}; })();
     const bibSlot = h('div');
@@ -567,14 +571,26 @@
         fld('comportements', 'Comportements attendus', 4),
         fld('roleStaff', 'Rôle staff (en plus des rôles du builder)', 2)),
       h('div', { class: 'fiche-right' },
+        ici,
         h('div', { class: 'panel-t' }, 'SCHÉMA'),
-        SchemaEditor.editor(f.schema, save),
+        schemaEd,
         h('div', { class: 'panel-t' }, 'APERÇU'),
         prev,
         h('button', { class: 'btn red', onclick: () => Render.exportPNG(Render.fiche(f, s, iso), `Fiche-${(f.titre || 'situation').replace(/\W+/g, '-')}-${iso}.png`) }, 'Exporter la fiche en PNG'),
         bibSlot));
     refresh();
-    U.modal(`Fiche situation · Séance ${s.num}`, body, { wide: true, onClose: onDone });
+    /* v0.10 : fenêtre ouverte, les modifications d'un autre coach sur cette fiche (ou sur sa séance) arrivent
+       à la synchro suivante. Le champ où l'on écrit n'est pas touché ; il garde ce qu'on y tape. */
+    const maj = () => {
+      if (!Store.fiche(f.id)) { U.toast('Cette fiche a été supprimée par un autre coach'); fermer(); return; }
+      champs.forEach(([el, key]) => { if (el !== document.activeElement && el.value !== (f[key] || '')) el.value = f[key] || ''; });
+      schemaEd.majDistant();
+      drawBib();
+      refresh();
+    };
+    ficheOuverte = { id: f.id, maj };
+    const fermer = U.modal(`Fiche situation · Séance ${s.num}`, body, { wide: true, onClose: () => { if (ficheOuverte && ficheOuverte.id === f.id) ficheOuverte = null; onDone(); } });
+    remplirPresence(ici);
   }
 
   /* ---------- Compte rendu : chaque coach remplit le sien, on compare ---------- */
@@ -1181,7 +1197,7 @@
      les modifications des autres coachs arrivent toutes seules.
      L'écran se redessine sans faire perdre ce qu'on fait : il attend la fin de la saisie, d'un glisser-déposer
      ou d'une fenêtre ouverte, et garde la position de défilement. */
-  let aRafraichir = false, pointeurBas = false, terrainIso = null, terrainRedraw = null, minuteur = null;
+  let aRafraichir = false, pointeurBas = false, terrainIso = null, terrainRedraw = null, minuteur = null, ficheOuverte = null;
   const vuToast = {};
   document.addEventListener('pointerdown', () => { pointeurBas = true; }, true);
   const relache = () => { pointeurBas = false; setTimeout(rafraichirSiPossible, 250); };
@@ -1196,6 +1212,11 @@
   }
   /* v0.10 : toutes les 2 s quand un autre coach est sur la même séance (travail à plusieurs), toutes les 10 s sinon.
      Rien ne part quand l'appli est en arrière-plan. */
+  /* Où je suis, envoyé au serveur : la séance, et la fiche ouverte s'il y en a une (« seance:…|fiche:… ») */
+  function ouJeSuis() {
+    const d = docOuvert();
+    return [d, ficheOuverte ? 'fiche:' + ficheOuverte.id : null].filter(Boolean).join('|');
+  }
   function demarrerSynchro() {
     if (minuteur || !Store.synchroActive()) return;
     boucleSynchro();
@@ -1203,14 +1224,22 @@
   async function boucleSynchro() {
     minuteur = true;
     try { await tick(); } catch (e) { /* on réessaiera au prochain tour */ }
-    const ouvert = docOuvert();
-    minuteur = setTimeout(boucleSynchro, ouvert && Store.presents(ouvert).length ? 2000 : 10000);
+    const aPlusieurs = ouJeSuis().split('|').some((cle) => cle && Store.presents(cle).length);
+    minuteur = setTimeout(boucleSynchro, aPlusieurs ? 2000 : 10000);
   }
   async function tick() {
     if (!unlocked || document.hidden || !Store.synchroActive()) return;
-    const r = await Store.synchro(docOuvert());
+    const r = await Store.synchro(ouJeSuis());
     if (!r) return;
     majPresence();
+    if (ficheOuverte && r.changes.some((c) => c.cle === 'fiche:' + ficheOuverte.id || c.cle === docOuvert())) {
+      const c = r.changes.find((x) => x.cle === 'fiche:' + ficheOuverte.id);
+      ficheOuverte.maj();
+      if (c && c.par && c.par !== Store.moi()) {
+        const nom = (Store.staffById(c.par) || { nom: c.par }).nom;
+        if (!vuToast['f' + nom] || Date.now() - vuToast['f' + nom] > 60000) { vuToast['f' + nom] = Date.now(); U.toast(`${nom} a modifié cette fiche`); }
+      }
+    }
     if (r.changes.length) {
       if (terrainRedraw && r.changes.some((c) => c.cle === 'pointage:' + terrainIso)) terrainRedraw();
       aRafraichir = true;
@@ -1253,7 +1282,7 @@
     const qui = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]} sont` : `${noms[0]} est`;
     el.append(h('span', { class: 'ici' },
       ids.map((id) => h('i', { class: 'ici-pt', style: { background: (Store.staffById(id) || {}).couleur || '#6B6862' } })),
-      `${qui} aussi sur cette séance`));
+      `${qui} aussi sur cette ${el.dataset.quoi || 'séance'}`));
   }
 
   /* Envois en attente (mode en ligne) : affichés dans la barre du haut */

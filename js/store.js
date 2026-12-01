@@ -186,7 +186,7 @@
       } finally { enSync = false; }
     },
     /* Les autres coachs ouverts sur ce document (identifiants) */
-    presents(cle) { return presents.filter((p) => p.ou === cle && p.id !== Store.moi()).map((p) => p.id); },
+    presents(cle) { return presents.filter((p) => String(p.ou || '').split('|').includes(cle) && p.id !== Store.moi()).map((p) => p.id); }, // v0.10 : « seance:…|fiche:… »
     synchroActive() { return Api.actif() && role === 's' && !syncOff; },
     estAdmin() { return Api.actif() ? !!S.admin : !!(Store.staffById(Store.moi()) || {}).admin; },
     reset() { localStorage.removeItem(KEY); return Store.load(); },

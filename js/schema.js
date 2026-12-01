@@ -1,7 +1,8 @@
 /* Éditeur de schéma de situation : poser des attaquantes, défenseuses, animateurs, ballons, plots, textes, flèches,
    lignes nommées (lignes du terrain de rugby ou lignes libres) et zones de jeu avec leurs dimensions (cotes),
    les déplacer à la souris, les supprimer. Coordonnées gardées entre 0 et 1.
-   v0.10 : lignes, zones avec cotes, animateur ; flèches et lignes déplaçables, extrémités et coins à tirer. */
+   v0.10 : lignes, zones avec cotes, animateur ; flèches et lignes déplaçables, extrémités et coins à tirer ;
+   chaque élément a un identifiant, et le schéma ouvert se met à jour quand un autre coach le modifie. */
 (function () {
   const { h } = U;
   const VW = 748, VH = 432; // mêmes proportions que le schéma de la fiche exportée
@@ -23,12 +24,39 @@
     zone: 'Glisse d\'un coin à l\'autre de la zone, puis tape ses dimensions.',
   };
 
+  /* Identifiants des éléments : la synchro met alors à jour chaque élément sur place, et deux coachs qui modifient
+     deux éléments différents du même schéma ne s'écrasent plus. Un élément d'avant la v0.10 reçoit un identifiant
+     tiré de sa place dans la liste : le même chez tous les coachs qui ouvrent la fiche. Renvoie vrai si un identifiant a été ajouté. */
+  function assurerIds(schema) {
+    let ajout = false;
+    Object.entries(KIND).forEach(([k, cle]) => {
+      const l = schema[cle];
+      if (!Array.isArray(l)) return;
+      const pris = new Set(l.map((x) => x && x.id).filter(Boolean));
+      l.forEach((x, n) => {
+        if (!x || x.id) return;
+        let id = k + n;
+        while (pris.has(id)) id += 'x';
+        x.id = id; pris.add(id); ajout = true;
+      });
+    });
+    return ajout;
+  }
+
   function editor(schema, onChange) {
     // la synchro peut remplacer ou retirer une liste : on y accède toujours par ici
     const arr = (k) => (Array.isArray(schema[k]) ? schema[k] : (schema[k] = []));
     const elt = (id) => (id ? arr(KIND[id[0]])[+id.slice(1)] : null);
     arr('items'); arr('fleches');
-    let tool = 'move', sel = null, drag = null, draft = null, focusDim = false;
+    let tool = 'move', selRef = null, drag = null, draft = null, focusDim = false;
+    // l'élément choisi est gardé par référence : la sélection le suit même si un autre coach ajoute ou retire des éléments
+    const selId = () => {
+      if (!selRef) return null;
+      const n = arr(KIND[selRef.k]).indexOf(selRef.o);
+      if (n < 0) { selRef = null; return null; }
+      return selRef.k + n;
+    };
+    if (assurerIds(schema)) onChange();
 
     const host = h('div', { class: 'schema-host' });
     const TOOLS = [
@@ -44,22 +72,22 @@
       TOOLS.forEach((t) => {
         if (!t) { bar.append(h('span', { class: 'schema-sep' })); return; }
         const [id, l] = t;
-        bar.append(h('button', { class: 'chip' + (tool === id ? ' on' : ''), onclick: () => { tool = id; if (id !== 'move') sel = null; redraw(); } }, l));
+        bar.append(h('button', { class: 'chip' + (tool === id ? ' on' : ''), onclick: () => { tool = id; if (id !== 'move') selRef = null; redraw(); } }, l));
       });
-      bar.append(h('button', { class: 'chip danger', disabled: !sel, onclick: suppr }, 'Supprimer'));
+      bar.append(h('button', { class: 'chip danger', disabled: !selId(), onclick: suppr }, 'Supprimer'));
       bar.append(h('button', {
         class: 'chip', onclick: async () => {
           if (!(await U.confirmer('Effacer tout le schéma ?'))) return;
           Object.values(KIND).forEach((k) => { schema[k] = []; });
-          sel = null; changed();
+          selRef = null; changed();
         },
       }, 'Tout effacer'));
     }
 
     function drawLabel() {
       U.clear(labelBox);
-      const o = elt(sel);
-      if (!o) { sel = null; labelBox.append(h('span', { class: 'note' }, AIDE[tool] || 'Clique sur le terrain pour poser l\'élément.')); return; }
+      const sel = selId(), o = elt(sel);
+      if (!o) { labelBox.append(h('span', { class: 'note' }, AIDE[tool] || 'Clique sur le terrain pour poser l\'élément.')); return; }
       const k = sel[0];
       if (k === 'i') {
         const inp = h('input', { class: 'input', value: o.label || '', placeholder: o.t === 'texte' ? 'Texte' : o.t === 'anim' ? 'Étiquette (ex. lance le jeu)' : 'Étiquette (ex. 10, 1re porteuse)' });
@@ -106,16 +134,17 @@
         else if (draft.k === 'zone') tmp.zones.push(rect(draft));
         else tmp.fleches.push(draft);
       }
-      host.innerHTML = `<svg viewBox="0 0 ${VW} ${VH}" class="schema-svg">${Render.defs()}${Render.schemaInner(tmp, 0, 0, VW, VH, { edit: true, sel, r: 15, fs: 17, cs: 16 })}</svg>`;
+      host.innerHTML = `<svg viewBox="0 0 ${VW} ${VH}" class="schema-svg">${Render.defs()}${Render.schemaInner(tmp, 0, 0, VW, VH, { edit: true, sel: selId(), r: 15, fs: 17, cs: 16 })}</svg>`;
     }
     function redraw() { draw(); drawBar(); drawLabel(); }
     function changed() { redraw(); onChange(); }
 
     function suppr() {
+      const sel = selId();
       if (!sel) return;
       const k = KIND[sel[0]], n = +sel.slice(1);
       const [o] = arr(k).splice(n, 1);
-      sel = null; changed();
+      selRef = null; changed();
       U.undoToast('Élément du schéma supprimé', () => { const l = arr(k); l.splice(Math.min(n, l.length), 0, o); changed(); });
     }
 
@@ -155,7 +184,7 @@
       if (tool === 'move') {
         const [id, coin] = (hit || '').split(':');
         const o = elt(id);
-        sel = o ? id : null;
+        selRef = o ? { k: id[0], o } : null;
         if (o) {
           if (id[0] === 'i') drag = { mode: 'item', o, dx: o.x - x, dy: o.y - y };
           else if (id[0] === 'z') {
@@ -173,8 +202,8 @@
         host.setPointerCapture(e.pointerId);
         return;
       }
-      const it = { t: tool, x, y };
-      const poser = () => { arr('items').push(it); sel = 'i' + (arr('items').length - 1); tool = 'move'; changed(); };
+      const it = { id: U.uid(), t: tool, x, y };
+      const poser = () => { arr('items').push(it); selRef = { k: 'i', o: it }; tool = 'move'; changed(); };
       if (tool === 'texte') { U.ask('Texte à afficher', '').then((v) => { if (v) { it.label = v; poser(); } }); return; }
       poser();
     });
@@ -211,11 +240,11 @@
         const d = draft;
         draft = null;
         if (d.k === 'zone') {
-          const z = rect(d);
-          if (z.w > 0.03 && z.h > 0.03) { arr('zones').push(z); sel = 'z' + (arr('zones').length - 1); tool = 'move'; focusDim = true; }
+          const z = Object.assign({ id: U.uid() }, rect(d));
+          if (z.w > 0.03 && z.h > 0.03) { arr('zones').push(z); selRef = { k: 'z', o: z }; tool = 'move'; focusDim = true; }
         } else if (Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.02) {
-          if (d.k === 'ligne') { arr('lignes').push({ x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, nom: '', style: 'plein' }); sel = 'l' + (arr('lignes').length - 1); }
-          else { arr('fleches').push(d); sel = 'f' + (arr('fleches').length - 1); }
+          if (d.k === 'ligne') { const l = { id: U.uid(), x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, nom: '', style: 'plein' }; arr('lignes').push(l); selRef = { k: 'l', o: l }; }
+          else { const f = Object.assign({ id: U.uid() }, d); arr('fleches').push(f); selRef = { k: 'f', o: f }; }
         }
         changed();
       }
@@ -223,11 +252,20 @@
     host.addEventListener('pointerup', fin);
     host.addEventListener('pointercancel', fin);
     host.tabIndex = 0;
-    host.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); suppr(); } });
+    host.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && selRef) { e.preventDefault(); suppr(); } });
 
     drawBar(); draw(); drawLabel();
-    return h('div', { class: 'schema-ed' }, bar, host, labelBox);
+    const el = h('div', { class: 'schema-ed' }, bar, host, labelBox);
+    /* Modification reçue d'un autre coach : on redessine, sauf pendant un tracé ou un déplacement (il se redessine
+       à chaque mouvement), et sans toucher au champ où l'on est en train d'écrire. */
+    el.majDistant = () => {
+      if (drag || draft) return;
+      if (assurerIds(schema)) onChange(); // élément ajouté par un coach dont l'appli n'est pas encore à jour
+      draw(); drawBar();
+      if (!labelBox.contains(document.activeElement)) drawLabel();
+    };
+    return el;
   }
 
-  window.SchemaEditor = { editor, LIGNES };
+  window.SchemaEditor = { editor, assurerIds, LIGNES };
 })();
