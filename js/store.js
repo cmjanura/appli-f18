@@ -384,6 +384,13 @@
     noms() { try { return JSON.parse(localStorage.getItem(NOMS)) || {}; } catch (e) { return {}; } },
     setNom(code, nom) { const n = Store.noms(); if (nom) n[code] = nom; else delete n[code]; localStorage.setItem(NOMS, JSON.stringify(n)); },
     label(code) { const n = Store.noms()[code]; return n ? `${n} (${code})` : code; },
+    /* Nom tel qu'il est saisi dans l'appli (étiquettes de l'effectif et des groupes, v0.11), le code s'il n'y en a pas */
+    nom(code) { return Store.noms()[code] || code; },
+    /* Joueuses présentes à une séance (présentes ou en retard), triées par nom */
+    presentes(iso) {
+      return S.joueuses.filter((j) => { const p = Store.statut(j.code, iso); return p && p.statut !== 'absent'; })
+        .sort((a, b) => Store.nom(a.code).localeCompare(Store.nom(b.code), 'fr'));
+    },
   };
 
   window.Store = Store;

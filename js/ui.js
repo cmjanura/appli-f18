@@ -60,18 +60,36 @@
   U.COURSE = window.REGLES.course;
   U.COMBAT = { 1: 'Toucher 2 mains + épaule', 2: 'Blocage haut du corps', 3: 'Plaquage aux jambes', 4: 'Règles match' };
 
-  /* Formats de situation (colonne de gauche de la trame) */
+  /* Formats de situation. Sur la trame (v0.11), chaque format est une étiquette courte (« court ») dans une
+     colonne étroite, pour laisser la place au déroulé et à l'effectif. */
   U.FORMATS = [
-    { id: 'skills', label: 'Skills', sub: 'technique' },
-    { id: 'reduit', label: 'Réduit' },
-    { id: 'fitness', label: 'Fitness game' },
-    { id: 'semi', label: 'Semi-collectif' },
-    { id: 'collectif', label: 'Collectif' },
-    { id: 'separe', label: 'Séparé', sub: 'avants - 3/4' },
-    { id: 'duel', label: 'Duel' },
-    { id: 'video', label: 'Vidéo' },
+    { id: 'activation', label: 'Activation', sub: 'échauffement', court: 'Activ.' },
+    { id: 'skills', label: 'Skills', sub: 'technique', court: 'Skills' },
+    { id: 'reduit', label: 'Réduit', court: 'Réduit' },
+    { id: 'fitness', label: 'Fitness game', court: 'Fitness' },
+    { id: 'semi', label: 'Semi-collectif', court: 'Semi' },
+    { id: 'collectif', label: 'Collectif', court: 'Collectif' },
+    { id: 'separe', label: 'Séparé', sub: 'avants - 3/4', court: 'Séparé' },
+    { id: 'duel', label: 'Duel', court: 'Duel' },
+    { id: 'video', label: 'Vidéo', court: 'Vidéo' },
   ];
   U.formatLabel = (id) => (U.FORMATS.find((t) => t.id === id) || { label: id || '' }).label;
+  U.formatCourt = (id) => { const f = U.FORMATS.find((t) => t.id === id); return f ? f.court || f.label : id || ''; };
+
+  /* Groupes de la séance (v0.11) : chaque groupe porte une chasuble. Noir = sans chasuble. */
+  U.CHASUBLES = [
+    { id: 'rouge', label: 'Rouge', c: '#E21F26', nom: 'Chasuble rouge' },
+    { id: 'bleu', label: 'Bleu', c: '#1F5FD1', nom: 'Chasuble bleue' },
+    { id: 'vert', label: 'Vert', c: '#1E9E4A', nom: 'Chasuble verte' },
+    { id: 'noir', label: 'Noir : sans chasuble', c: '#141414', nom: 'Sans chasuble' },
+  ];
+  U.chasuble = (id) => U.CHASUBLES.find((c) => c.id === id) || U.CHASUBLES[0];
+  U.GROUPES_MAX = 6;
+  /* Postes proposés pour le poste du jour (liste de Matthieu, 2026-12-02) ; la saisie libre reste possible */
+  U.POSTES = ['Pilier', 'Talon', '2L', '3L', '9', '10', 'Centre', 'Ailière', '15'];
+  /* Dessin d'une chasuble (bretelles, encolure, emmanchures), dans un carré de 100 × 110 */
+  U.CHASUBLE_D = 'M30 4H40Q50 24 60 4H70Q72 30 92 38V106H8V38Q28 30 30 4Z';
+  U.chasubleSvg = (id, w = 18) => `<svg viewBox="0 0 100 110" width="${w}" height="${Math.round(w * 1.1)}" aria-hidden="true"><path d="${U.CHASUBLE_D}" fill="${U.chasuble(id).c}" stroke="#141414" stroke-width="5" stroke-linejoin="round"/></svg>`;
   /* Bloc vidéo (v0.8) : pas d'intensité course ni combat, couleur neutre sur la trame et le terrain */
   U.isVideo = (b) => !!b && b.format === 'video';
   U.VIDEO_COL = '#DAD6CF';

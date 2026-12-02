@@ -31,7 +31,7 @@
   const L = (titre, course, combat) => ({ titre, course, combat });
   const FG = (nom, detail, duree, course, combat) => B(nom, 'fitness', duree, [L(`Fitness game : ${nom}\n${detail}`, course, combat)], 'Fitness games');
   const BIBLIO = [
-    B('Échauffement ballon', 'skills', 15, [L('Échauffement ballon : passes en mouvement', 1, 1)], 'Base'),
+    B('Échauffement ballon', 'activation', 15, [L('Échauffement ballon : passes en mouvement', 1, 1)], 'Base'),
     B('Skills passes cellule UNAN', 'skills', 10, [L("Skills passes cellule d'action UNAN → focus identification et +", 1, 1)], 'Staff'),
     B('Skills plaquage niveau 2', 'skills', 10, [L('Skills plaquage : blocage haut du corps, sous le ballon', 1, 2)], 'Base'),
     B('Touche à 5 + passes haute vitesse', 'separe', 15, [L('Avants : touche à 5 en opposition', 2, 2), L("3/4 : 2' passe à haute vitesse dans la course\n3' 4c2 petit périmètre\n10' 3c2 +1 (5' av, 5' ap)", 2, 2)], 'Staff'),

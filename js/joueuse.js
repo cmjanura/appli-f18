@@ -140,9 +140,9 @@
       h('div', { class: 'kicker red' }, `SÉANCE F-18 ${s.num} · ${auj ? "AUJOURD'HUI" : U.fmtLong(iso).toUpperCase()}`),
       h('div', { class: 'big' }, s.titre || 'Séance'),
       h('div', { class: 'meta' }, `${U.fmtDuree(Store.duree(s))} · combat niveau ${Store.contactMax(s)} max${s.motDuJour ? ` · mot du jour : ${s.motDuJour}` : ''}`),
-      s.blocs.length ? h('button', { class: 'trame-mini', onclick: () => voir(Render.trame(s, iso), `Séance ${s.num}`), html: Render.inline(Render.trame(s, iso)) }) : null,
+      s.blocs.length ? h('button', { class: 'trame-mini', onclick: () => voir(Render.trame(s, iso, { joueuse: code }), `Séance ${s.num}`), html: Render.inline(Render.trame(s, iso, { joueuse: code })) }) : null,
       s.blocs.length ? h('div', { class: 'chips-wrap' },
-        h('button', { class: 'chip', onclick: () => voir(Render.trame(s, iso), `Séance ${s.num}`) }, 'Voir la trame'),
+        h('button', { class: 'chip', onclick: () => voir(Render.trame(s, iso, { joueuse: code }), `Séance ${s.num}`) }, 'Voir la trame'),
         fiches.map((f) => h('button', { class: 'chip', onclick: () => voir(Render.fiche(f, s, iso), f.titre) }, `Fiche « ${f.titre} »`))) : h('div', { class: 'note' }, 'La trame arrive bientôt.'));
   }
 

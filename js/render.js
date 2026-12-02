@@ -64,12 +64,12 @@
   function header(kicker, titre, tiles) {
     let o = `<rect x="0" y="0" width="${W}" height="150" fill="${INK}"/><rect x="0" y="150" width="${W}" height="7" fill="${RED}"/>`;
     o += T(170, 52, kicker, { f: DIN, s: 24, c: RED, ls: 3.5 });
-    const tw = 1000 - 170 - (tiles.length > 3 ? 40 : 0);
-    const f = fit(String(titre || '').toUpperCase(), tw, 84, [64, 56, 48, 42, 36], 700, DIN, 1.0);
-    o += textLines(f, 170, { top: 66, anchor: 'start', fill: '#FFFFFF', family: DIN });
-    // tuiles (largeur propre à chacune)
+    // tuiles (largeur propre à chacune) ; le titre prend la place qu'elles laissent
     const gap = 10;
     let x = W - 36 - tiles.reduce((t, k) => t + (k.w || 132), 0) - (tiles.length - 1) * gap;
+    const tw = Math.max(1000 - 170 - (tiles.length > 3 ? 40 : 0), x - 170 - 30);
+    const f = fit(String(titre || '').toUpperCase(), tw, 84, [64, 56, 48, 42, 36], 700, DIN, 1.0);
+    o += textLines(f, 170, { top: 66, anchor: 'start', fill: '#FFFFFF', family: DIN });
     tiles.forEach((t) => {
       const tW = t.w || 132;
       o += `<rect x="${x}" y="26" width="${tW}" height="98" rx="8" fill="#232221" stroke="#3A3836" stroke-width="2"/>`;
@@ -137,66 +137,156 @@
   }
   const rolesTxt = (staff) => (staff || []).map((x) => `${(Store.staffById(x.id) || { nom: x.id }).nom} : ${String(x.role || '').toLowerCase()}`).join(' · ');
 
-  /* Terrain de rugby vertical (orga terrain) avec les zones des blocs */
-  function pitch(x, y, w, h, zones, blocs, opts = {}) {
-    let s = `<g>`;
-    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${FIELD}" rx="6"/>`;
-    const ix = x + 14, iy = y + 10, iw = w - 28, ih = h - 20;
-    for (let k = 0; k < 12; k++) if (k % 2) s += `<rect x="${ix}" y="${(iy + (k * ih) / 12).toFixed(1)}" width="${iw}" height="${(ih / 12).toFixed(1)}" fill="#ffffff" opacity=".06"/>`;
-    const yAt = (m) => iy + (m / 120) * ih;
-    const L = (y1, dash) => `<line x1="${ix}" x2="${ix + iw}" y1="${y1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#fff" stroke-width="2"${dash ? ' stroke-dasharray="9 7"' : ''}/>`;
-    s += `<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="none" stroke="#fff" stroke-width="2"/>`;
-    [10, 110, 32, 88, 60].forEach((m) => { s += L(yAt(m)); });
-    [15, 105, 50, 70].forEach((m) => { s += L(yAt(m), true); });
-    [5 / 70, 15 / 70, 55 / 70, 65 / 70].forEach((f) => {
-      s += `<line x1="${(ix + f * iw).toFixed(1)}" x2="${(ix + f * iw).toFixed(1)}" y1="${yAt(10)}" y2="${yAt(110)}" stroke="#fff" stroke-width="1.4" stroke-dasharray="6 9" opacity=".8"/>`;
-    });
-    [10, 110].forEach((m) => {
-      const cx = ix + iw / 2, yy = yAt(m), d = m === 10 ? -1 : 1;
-      s += `<path d="M${cx - 16} ${yy} V${yy + d * 26} M${cx + 16} ${yy} V${yy + d * 26} M${cx - 16} ${yy + d * 10} H${cx + 16}" stroke="#fff" stroke-width="3" fill="none"/>`;
-    });
-    if (opts.labels !== false) {
-      [[32, '22'], [50, '10'], [60, '50'], [70, '10'], [88, '22']].forEach(([m, t]) => {
-        s += `<text x="${ix + 8}" y="${yAt(m) - 5}" font-family="${DIN}" font-size="15" fill="#fff" opacity=".85">${t}</text>`;
-      });
-    }
-    (zones || []).forEach((z) => {
-      const b = blocs[z.bloc - 1];
-      const col = b ? U.blocCouleur(b) : U.LV[1];
-      const zx = x + z.x * w, zy = y + z.y * h, zw = z.w * w, zh = z.h * h;
-      s += `<rect x="${zx.toFixed(1)}" y="${zy.toFixed(1)}" width="${zw.toFixed(1)}" height="${zh.toFixed(1)}" fill="${col}" fill-opacity=".55" stroke="${col}" stroke-width="3" rx="4"${opts.zoneAttr ? ` data-zone="${z.id}"` : ''}/>`;
-      s += `<circle cx="${(zx + zw / 2).toFixed(1)}" cy="${(zy + zh / 2).toFixed(1)}" r="17" fill="${INK}"/>`;
-      s += `<text x="${(zx + zw / 2).toFixed(1)}" y="${(zy + zh / 2 + 7).toFixed(1)}" text-anchor="middle" font-family="${DIN}" font-size="22" font-weight="700" fill="#fff">${z.bloc}</text>`;
-    });
-    return s + '</g>';
-  }
-
-  /* Pastille de format, à gauche de la trame */
-  function formatPill(id, x, cy, w = 164) {
-    const f = U.FORMATS.find((t) => t.id === id) || { label: id || '' };
-    let o = `<rect x="${x}" y="${cy - (f.sub ? 25 : 19)}" width="${w}" height="${f.sub ? 50 : 38}" rx="${f.sub ? 12 : 19}" fill="#fff" stroke="${INK}" stroke-width="2.5"/>`;
-    o += textLines(fit(f.label.toUpperCase(), w - 16, 28, [22, 19, 16], 700, DIN, 1.0), x + w / 2, { cy: cy + (f.sub ? -6 : 1), family: DIN, ls: 1 });
-    if (f.sub) o += T(x + w / 2, cy + 18, f.sub.toUpperCase(), { f: DIN, s: 14, c: MUTE, a: 'middle', ls: 1 });
+  /* Étiquette de format (v0.11) : un mot court dans une pastille étroite, à gauche du déroulé */
+  const TAG_W = 80;
+  function formatTag(id, x, cy) {
+    const t = U.formatCourt(id).toUpperCase();
+    let o = `<rect x="${x}" y="${cy - 16}" width="${TAG_W}" height="32" rx="16" fill="#fff" stroke="${INK}" stroke-width="2.5"/>`;
+    o += textLines(fit(t, TAG_W - 18, 24, [20, 18, 16, 14], 700, DIN, 1.0), x + TAG_W / 2, { cy: cy + 1, family: DIN, ls: 0.5 });
     return o;
   }
 
-  /* ---------- Trame de séance ---------- */
-  function trame(s, iso) {
-    IMGS = [];
-    let o = open() + defs();
+  /* Coupe un texte trop long avec « … » */
+  function clip(text, maxW, font) {
+    ctx.font = font;
+    let t = String(text || '');
+    if (ctx.measureText(t).width <= maxW) return t;
+    while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+    return t.trimEnd() + '…';
+  }
+
+  /* Chasuble d'un groupe, à la couleur choisie (noir = sans chasuble) */
+  const chasuble = (id, x, y, w) => `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(w / 100).toFixed(3)})"><path d="${U.CHASUBLE_D}" fill="${U.chasuble(id).c}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/></g>`;
+
+  /* Étiquettes des joueuses : le nom tel qu'il est saisi dans l'appli, le poste du jour aligné à droite */
+  function rowsJ(list, x, y, w, cols, lh, fs) {
+    let o = '';
+    const per = Math.ceil(list.length / cols), cw = (w - (cols - 1) * 18) / cols, fsP = fs + 3;
+    list.forEach((p, k) => {
+      const c = Math.floor(k / per), r = k % per;
+      const cx = x + c * (cw + 18), by = y + r * lh + lh / 2 + fs * 0.36;
+      const poste = p.poste ? clip(p.poste.toUpperCase(), cw * 0.42, `700 ${fsP}px ${DIN}`) : '';
+      ctx.font = `700 ${fsP}px ${DIN}`;
+      const pw = poste ? ctx.measureText(poste).width + 10 : 0;
+      const ret = p.retard ? 'retard' : '';
+      ctx.font = `600 ${fs - 3}px ${BODY}`;
+      const rw = ret ? ctx.measureText(ret).width + 6 : 0;
+      const nom = clip(p.nom, cw - pw - rw, `700 ${fs}px ${BODY}`);
+      o += T(cx, by, nom, { s: fs, c: p.moi ? RED : INK });
+      if (ret) { ctx.font = `700 ${fs}px ${BODY}`; o += T(cx + ctx.measureText(nom).width + 6, by, ret, { s: fs - 3, c: MUTE, w: 600 }); }
+      if (poste) o += T(cx + cw, by + 1, poste, { f: DIN, s: fsP, c: RED, a: 'end' });
+      if (r < per - 1 && k < list.length - 1) o += `<line x1="${f1(cx)}" x2="${f1(cx + cw)}" y1="${f1(y + (r + 1) * lh)}" y2="${f1(y + (r + 1) * lh)}" stroke="${LINE}" stroke-width="1"/>`;
+    });
+    return o;
+  }
+
+  /* Carte d'un groupe (g) ou des joueuses sans groupe (g = null) */
+  const HEAD_G = 42;
+  function carteGroupe(g, list, x, y, w, hgt, lay) {
+    const accent = g ? U.chasuble(g.couleur).c : GREY;
+    let o = `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(hgt)}" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/>`;
+    o += `<rect x="${f1(x)}" y="${f1(y)}" width="6" height="${f1(hgt)}" rx="3" fill="${accent}"/>`;
+    const tx = g ? x + 50 : x + 18;
+    if (g) o += chasuble(g.couleur, x + 16, y + 8, 25);
+    const titre = lay.titre || (g ? String(g.nom || U.chasuble(g.couleur).nom) : 'Sans groupe');
+    // l'intitulé rétrécit un peu avant d'être coupé
+    const tmax = x + w - tx - 40, T1 = titre.toUpperCase();
+    const ts = [23, 21, 19, 17].find((z) => { ctx.font = `700 ${z}px ${DIN}`; return ctx.measureText(T1).width + T1.length <= tmax; }) || 17;
+    o += T(tx, y + 31, clip(T1, tmax - T1.length, `700 ${ts}px ${DIN}`), { f: DIN, s: ts, ls: 1, c: g ? INK : MUTE });
+    if (lay.compte !== false) o += T(x + w - 14, y + 31, String(list.length), { f: DIN, s: 23, c: MUTE, a: 'end' });
+    if (list.length) o += rowsJ(list, x + 18, y + HEAD_G, w - 32, lay.cols, lay.lh, lay.fs);
+    else if (lay.vide) o += T(x + 18, y + HEAD_G + lay.lh / 2 + 5, lay.vide, { s: 15, c: MUTE, w: 600 });
+    return o;
+  }
+
+  /* Effectif et groupes, à droite de la trame (v0.11, à la place de l'orga terrain).
+     Sans groupe : la liste des présentes. Avec groupes (6 au plus) : une carte par groupe, deux par ligne,
+     puis les présentes sans groupe. Dans l'appli d'une joueuse (opts.joueuse), pas de noms : son groupe et son poste. */
+  function effectifZone(s, iso, x, y0, w, bottom, opts) {
+    let o = sectionTitle(x, y0, w, 'EFFECTIF');
+    const groupes = (s.groupes || []).slice(0, U.GROUPES_MAX);
+    const de = s.groupeDe || {}, postes = s.postes || {};
+    const poste = (code) => String(postes[code] || '').trim();
+    let top = y0 + 18;
+    const GAP = 12;
+    let J, lignes;
+    if (opts.joueuse) {
+      const moi = opts.joueuse, mien = groupes.find((g) => g.id === de[moi]);
+      if (!groupes.length) {
+        if (!poste(moi)) return o + T(x, top + 28, 'Pas de groupe pour cette séance.', { s: 16, c: MUTE, w: 600 });
+        return o + carteGroupe(null, [{ nom: 'Toi', poste: poste(moi), moi: true }], x, top, w, HEAD_G + 46, { cols: 1, lh: 36, fs: 18, compte: false, titre: 'Ton poste du jour' });
+      }
+      lignes = [];
+      for (let k = 0; k < groupes.length; k += 2) lignes.push(groupes.slice(k, k + 2).map((g) => ({ g, l: g === mien ? [{ nom: 'Toi', poste: poste(moi), moi: true }] : [], cols: 1 })));
+      const lay = { lh: 34, fs: 18, compte: false };
+      let y = top;
+      lignes.forEach((L) => {
+        const rows = Math.max(0, ...L.map((c) => c.l.length));
+        const hgt = HEAD_G + (rows ? 8 + rows * lay.lh : 2);
+        L.forEach((c, m) => { o += carteGroupe(c.g, c.l, x + m * ((w - GAP) / 2 + GAP), y, (w - GAP) / 2, hgt, Object.assign({ cols: 1 }, lay)); });
+        y += hgt + GAP;
+      });
+      return o;
+    }
     const e = Store.effectif(iso, s);
     const rep = Store.joueuses().length - e.sansReponse;
+    o += T(x, top + 22, rep ? `OK ${e.ok}${e.ret ? ` (dont ${e.ret} en retard)` : ''} · BL ${e.bl} · ABS ${e.abs}` : 'Pas encore de réponse', { s: 18, c: rep ? INK : MUTE });
+    top += 38;
+    const avail = bottom - top;
+    J = Store.presentes(iso).map((j) => ({ code: j.code, nom: Store.nom(j.code), poste: poste(j.code), retard: (Store.statut(j.code, iso) || {}).statut === 'retard' }));
+    o += `<clipPath id="clip-eff"><rect x="${x - 2}" y="${top - 2}" width="${w + 4}" height="${avail + 4}"/></clipPath><g clip-path="url(#clip-eff)">`;
+    if (!groupes.length) {
+      // pas de groupe : l'effectif seul, sur une ou deux colonnes
+      if (!J.length) return o + T(x, top + 26, rep ? 'Aucune joueuse présente.' : 'La liste arrive avec les réponses de présence.', { s: 16, c: MUTE, w: 600 }) + '</g>';
+      const cols = J.length > 10 ? 2 : 1, per = Math.ceil(J.length / cols);
+      const lh = Math.max(15, Math.min(34, (avail - 24) / per));
+      const fs = Math.max(12, Math.min(19, Math.round(lh * 0.58)));
+      const hgt = per * lh + 24;
+      o += `<rect x="${x}" y="${top}" width="${w}" height="${f1(hgt)}" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/><rect x="${x}" y="${top}" width="6" height="${f1(hgt)}" rx="3" fill="${RED}"/>`;
+      return o + rowsJ(J, x + 18, top + 12, w - 32, cols, lh, fs) + '</g>';
+    }
+    // groupes : deux cartes par ligne (un seul groupe : toute la largeur), puis les présentes sans groupe
+    const ids = new Set(groupes.map((g) => g.id));
+    const sans = J.filter((p) => !ids.has(de[p.code]));
+    lignes = [];
+    if (groupes.length === 1) { const l = J.filter((p) => de[p.code] === groupes[0].id); lignes.push([{ g: groupes[0], l, cols: l.length > 8 ? 2 : 1 }]); }
+    else for (let k = 0; k < groupes.length; k += 2) lignes.push(groupes.slice(k, k + 2).map((g) => ({ g, l: J.filter((p) => de[p.code] === g.id), cols: 1 })));
+    if (sans.length) lignes.push([{ g: null, l: sans, cols: 2 }]);
+    const rangs = (L) => Math.max(1, ...L.map((c) => Math.ceil(c.l.length / c.cols)));
+    const hauteur = (lh) => lignes.reduce((t, L) => t + HEAD_G + 10 + rangs(L) * lh, 0) + GAP * (lignes.length - 1);
+    let lh = 32;
+    while (lh > 16 && hauteur(lh) > avail) lh--;
+    const fs = Math.max(12, Math.min(18, Math.round(lh * 0.58)));
+    let y = top;
+    lignes.forEach((L) => {
+      const hgt = HEAD_G + 10 + rangs(L) * lh;
+      L.forEach((c, m) => {
+        const cw = c.g && groupes.length > 1 ? (w - GAP) / 2 : w;
+        o += carteGroupe(c.g, c.l, x + m * (cw + GAP), y, cw, hgt, { cols: c.cols, lh, fs, vide: 'À compléter' });
+      });
+      y += hgt + GAP;
+    });
+    return o + '</g>';
+  }
+
+  /* ---------- Trame de séance ----------
+     v0.11 : la colonne des formats n'est plus qu'une étiquette courte ; à droite, l'effectif et les groupes
+     de la séance (l'orga terrain est retirée). opts.joueuse = code de la joueuse quand la trame s'affiche dans son appli. */
+  const D = { tag: 36, dur: 180, l0: 192, l1: 1062, ex: 1090, ew: 474 };
+  function trame(s, iso, opts = {}) {
+    IMGS = [];
+    let o = open() + defs();
     const cmax = Store.contactMax(s);
     o += header(`SÉANCE ${s.num || ''} · ${U.fmtLong(iso).toUpperCase()}`, s.titre || 'Objectif de la séance', [
       { k: 'DURÉE', v: U.fmtDuree(Store.duree(s)) },
       cmax ? { k: 'COMBAT MAX', fist: cmax, sub: U.COMBAT[cmax], w: 178 } : { k: 'COMBAT MAX', v: '-' },
-      { k: 'EFFECTIF', w: 236, lines: rep ? [`OK ${e.ok}${e.ret ? ` (dont ${e.ret} en retard)` : ''}`, `BL ${e.bl} · ABS ${e.abs}`] : ['Pas encore de réponse', ''] },
     ]);
     // titres de partie
-    o += sectionTitle(36, 204, 1160, 'DÉROULÉ');
-    o += T(1196, 202, 'Couleur du bloc = course · poing = combat · tenus au sternum maximum', { s: 15, c: MUTE, a: 'end', w: 600 });
-    o += sectionTitle(1226, 204, 338, 'ORGA TERRAIN');
-    o += pitch(1226, 222, 338, 600, s.terrain, s.blocs);
+    const legende = 'Couleur du bloc = course · poing = combat · tenus au sternum maximum';
+    ctx.font = `600 15px ${BODY}`;
+    o += sectionTitle(36, 204, D.l1 - 36 - ctx.measureText(legende).width - 22, 'DÉROULÉ');
+    o += T(D.l1, 202, legende, { s: 15, c: MUTE, a: 'end', w: 600 });
+    o += effectifZone(s, iso, D.ex, 204, D.ew, 822, opts);
     // déroulé
     const blocs = s.blocs, n = blocs.length;
     const top = 224, bottom = 822;
@@ -207,9 +297,9 @@
     o += `<line x1="20" y1="${top}" x2="20" y2="${Math.min(bottom, top + n * rh + sumG) - 4}" stroke="${INK}" stroke-width="6" marker-end="url(#ahk)"/>`;
     blocs.forEach((b, i) => {
       const cy = y + rh / 2;
-      o += formatPill(b.format, 36, cy);
-      o += T(262, cy + 15, `${+b.duree || 0}'`, { f: DIN, s: 44, a: 'end' });
-      const lx0 = 278, lw0 = 918, gap = 14;
+      o += formatTag(b.format, D.tag, cy);
+      o += T(D.dur, cy + 14, `${+b.duree || 0}'`, { f: DIN, s: 40, a: 'end' });
+      const lx0 = D.l0, lw0 = D.l1 - D.l0, gap = 14;
       const lw = (lw0 - gap * (b.lanes.length - 1)) / b.lanes.length;
       const video = U.isVideo(b);
       b.lanes.forEach((l, k) => {
@@ -234,14 +324,14 @@
       if (i < n - 1) {
         const g = gaps[i];
         if (+b.eau) {
-          o += `<line x1="290" x2="1186" y1="${y + g / 2}" y2="${y + g / 2}" stroke="${INK}" stroke-width="3" stroke-dasharray="3 7" stroke-linecap="round"/>`;
-          o += `<rect x="186" y="${y + g / 2 - 14}" width="80" height="28" rx="14" fill="#DCEBFF" stroke="${ATT}" stroke-width="2"/>`;
-          o += T(226, y + g / 2 + 7, `EAU ${+b.eau}'`, { f: DIN, s: 20, c: ATT, a: 'middle' });
+          o += `<line x1="${D.l0 + 10}" x2="${D.l1 - 10}" y1="${y + g / 2}" y2="${y + g / 2}" stroke="${INK}" stroke-width="3" stroke-dasharray="3 7" stroke-linecap="round"/>`;
+          o += `<rect x="${D.tag}" y="${y + g / 2 - 14}" width="${TAG_W}" height="28" rx="14" fill="#DCEBFF" stroke="${ATT}" stroke-width="2"/>`;
+          o += T(D.tag + TAG_W / 2, y + g / 2 + 7, `EAU ${+b.eau}'`, { f: DIN, s: 20, c: ATT, a: 'middle' });
         }
         y += g;
       }
     });
-    if (!n) o += T(737, 520, 'Ajoute un premier bloc depuis la bibliothèque.', { s: 24, c: MUTE, a: 'middle', w: 600 });
+    if (!n) o += T((D.l0 + D.l1) / 2, 520, 'Ajoute un premier bloc depuis la bibliothèque.', { s: 24, c: MUTE, a: 'middle', w: 600 });
     o += footer(s.motDuJour);
     return { svg: o + '</svg>', w: W, h: H, images: [{ src: window.LOGO_SRR, x: 36, y: 22, w: 106, h: 106 }].concat(IMGS) };
   }
@@ -525,5 +615,5 @@
     U.toast(`PDF téléchargé : ${base}.pdf (${pages.length} pages)`);
   }
 
-  window.Render = { trame, fiche, schemaInner, pitch, inline, exportPNG, exportTout, toPNG, toCanvas, pdf, defs, W, H };
+  window.Render = { trame, fiche, schemaInner, inline, exportPNG, exportTout, toPNG, toCanvas, pdf, defs, W, H };
 })();

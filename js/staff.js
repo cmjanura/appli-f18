@@ -126,10 +126,11 @@
   }
 
   function nouvelleSeance() {
-    return { num: Store.nextNum(), titre: '', motDuJour: '', terrain: [], blocs: [], publiee: false };
+    return { num: Store.nextNum(), titre: '', motDuJour: '', blocs: [], groupes: [], groupeDe: {}, postes: {}, publiee: false };
   }
-  /* Copie d'une séance vers une autre date : elle repart en brouillon */
-  const copieSeance = (src) => { const c = clone(src); c.num = Store.nextNum(); c.publiee = false; delete c.crs; return c; };
+  /* Copie d'une séance vers une autre date : elle repart en brouillon.
+     v0.11 : les groupes gardent leur intitulé et leur chasuble, mais pas les joueuses ni les postes (propres à la date) */
+  const copieSeance = (src) => { const c = clone(src); c.num = Store.nextNum(); c.publiee = false; delete c.crs; delete c.terrain; c.groupeDe = {}; c.postes = {}; return c; };
 
   /* Publication (v0.8) : tant que la séance est en brouillon, les joueuses ne voient que sa date (pour la présence) */
   function pubBar(s, iso) {
@@ -253,7 +254,6 @@
       const infos = h('div', { class: 'meta' });
       const majInfos = () => { infos.textContent = `Durée totale : ${U.fmtDuree(Store.duree(s))} · Combat max : niveau ${Store.contactMax(s) || '-'}`; };
       majInfos();
-      const ef = Store.effectif(iso, s);
       editor.append(pubBar(s, iso));
       editor.append(h('div', { class: 'panel' },
         h('div', { class: 'panel-t' }, 'SÉANCE'),
@@ -261,10 +261,6 @@
           h('label', { class: 'fld' }, 'N°', inp(s, 'num', { num: true, a: { type: 'number', min: 1 } })),
           h('label', { class: 'fld' }, 'Objectif du jour (titre)', inp(s, 'titre', { tag: 'textarea', a: { rows: 2 } })),
           h('label', { class: 'fld' }, 'Mot du jour', inp(s, 'motDuJour', { a: { placeholder: 'Ex. Exigence' } }))),
-        h('div', { class: 'eff-auto' },
-          h('span', { class: 'lv-k' }, 'Effectif'),
-          h('span', {}, `OK ${ef.ok}${ef.ret ? ` (dont ${ef.ret} en retard)` : ''} · BL ${ef.bl} · ABS ${ef.abs} · ${ef.sansReponse} sans réponse`),
-          h('span', { class: 'note nomargin' }, 'Rempli par les réponses de présence des joueuses.')),
         infos,
         h('div', { class: 'row gap' },
           h('button', { class: 'btn small ghost', onclick: dupliquer }, 'Copier vers une autre date'),
@@ -286,20 +282,12 @@
           s.blocs.push({ id: U.uid(), format: 'collectif', duree: 15, eau: 0, lanes: [{ id: U.uid(), titre: '', course: 2, combat: 1, staff: [], ficheId: null }] });
           save(); drawEditor(); refresh();
         } }, '+ Bloc vide')));
-      editor.append(terrainPanel());
+      editor.append(effectifPanel());
     }
 
-    /* Les zones du terrain suivent leur bloc quand on déplace, insère ou supprime */
-    function remapZones(ancienOrdre) {
-      s.terrain = (s.terrain || []).map((z) => {
-        const ni = s.blocs.findIndex((x) => x.id === ancienOrdre[z.bloc - 1]);
-        return ni < 0 ? null : Object.assign(z, { bloc: ni + 1 });
-      }).filter(Boolean);
-    }
     /* Glisser-déposer : une situation de la bibliothèque, ou un bloc par son numéro */
     function dnd(list) {
       const deposer = (data, pos) => {
-        const ids = s.blocs.map((x) => x.id);
         if (data.startsWith('bloc:')) {
           const from = +data.slice(5);
           if (from === pos || from + 1 === pos) return;
@@ -311,7 +299,7 @@
           s.blocs.splice(pos, 0, blocFromBiblio(bb));
           U.toast(`« ${bb.nom} » ajouté`);
         } else return;
-        remapZones(ids); save(); drawEditor(); refresh(); drawExports();
+        save(); drawEditor(); refresh(); drawExports();
       };
       const cards = [...list.querySelectorAll(':scope > .bloc')];
       cards.forEach((card, i) => {
@@ -330,7 +318,7 @@
     }
 
     function blocCard(b, i, majInfos) {
-      const move = (d) => { const j = i + d; if (j < 0 || j >= s.blocs.length) return; const ids = s.blocs.map((x) => x.id); [s.blocs[i], s.blocs[j]] = [s.blocs[j], s.blocs[i]]; remapZones(ids); save(); drawEditor(); refresh(); };
+      const move = (d) => { const j = i + d; if (j < 0 || j >= s.blocs.length) return; [s.blocs[i], s.blocs[j]] = [s.blocs[j], s.blocs[i]]; save(); drawEditor(); refresh(); };
       const fmt = h('select', { class: 'input sm' }, U.FORMATS.map((t) => h('option', { value: t.id, selected: t.id === b.format }, t.sub ? `${t.label} (${t.sub})` : t.label)));
       fmt.addEventListener('change', () => {
         b.format = fmt.value;
@@ -363,11 +351,10 @@
           h('button', { class: 'icon-btn sm', title: 'Dupliquer', onclick: () => { const c = clone(b); c.id = U.uid(); c.lanes.forEach((l) => { l.id = U.uid(); }); s.blocs.splice(i + 1, 0, c); save(); drawEditor(); refresh(); } }, '⧉'),
           h('button', { class: 'icon-btn sm', title: 'Enregistrer dans la bibliothèque', onclick: versBiblio }, '★'),
           h('button', { class: 'icon-btn sm danger', title: 'Supprimer', onclick: () => {
-            const avant = { blocs: clone(s.blocs), terrain: clone(s.terrain || []) };
-            const ids = s.blocs.map((x) => x.id);
-            s.blocs.splice(i, 1); remapZones(ids);
+            const avant = clone(s.blocs);
+            s.blocs.splice(i, 1);
             save(); drawEditor(); refresh(); drawExports();
-            U.undoToast(`Bloc ${i + 1} supprimé`, () => { s.blocs = avant.blocs; s.terrain = avant.terrain; save(); drawEditor(); refresh(); drawExports(); });
+            U.undoToast(`Bloc ${i + 1} supprimé`, () => { s.blocs = avant; save(); drawEditor(); refresh(); drawExports(); });
           } }, '✕')),
         h('div', { class: 'lanes n' + b.lanes.length }, b.lanes.map((l, k) => laneCard(b, l, k))),
         b.lanes.length < 3 ? h('button', { class: 'link', onclick: () => { b.lanes.push({ id: U.uid(), titre: '', course: b.lanes[0].course, combat: b.lanes[0].combat, staff: [], ficheId: null }); save(); drawEditor(); refresh(); } }, '+ Atelier en parallèle') : null);
@@ -419,49 +406,109 @@
         f ? biblioFicheBtn(f, b, l, () => { bibEl.redraw(); drawEditor(); }) : null);
     }
 
-    function terrainPanel() {
-      s.terrain = s.terrain || [];
-      let blocCible = 1, selZone = null, draft = null;
-      const sel = h('select', { class: 'input sm' });
-      const host = h('div', { class: 'pitch-host' });
-      const list = h('div', { class: 'zones' });
-      const PW = 338, PH = 600;
+    /* Effectif et groupes (v0.11, à la place de l'orga terrain) : les joueuses présentes à la séance, leur poste
+       du jour (saisi à la main), et jusqu'à 6 groupes, chacun avec sa chasuble (noir = sans chasuble).
+       Un clic dans le tableau place la joueuse dans un groupe ; un second clic l'en retire. */
+    function effectifPanel() {
+      const panel = h('div', { class: 'panel eff-panel' });
+      const chas = (id, w) => h('span', { class: 'chas', html: U.chasubleSvg(id, w) });
       const draw = () => {
-        U.clear(sel).append(...s.blocs.map((b, i) => h('option', { value: i + 1, selected: i + 1 === blocCible }, `Bloc ${i + 1} · ${U.formatLabel(b.format)}`)));
-        const zones = draft ? s.terrain.concat([draft]) : s.terrain;
-        host.innerHTML = `<svg viewBox="0 0 ${PW} ${PH}" class="pitch-svg">${Render.pitch(0, 0, PW, PH, zones, s.blocs, { zoneAttr: true })}</svg>`;
-        if (selZone) { const r = host.querySelector(`[data-zone="${selZone}"]`); if (r) r.setAttribute('stroke', '#141414'); }
-        U.clear(list).append(...s.terrain.map((z) => h('span', { class: 'chip' + (z.id === selZone ? ' on' : '') },
-          `Zone bloc ${z.bloc}`, h('button', { class: 'chip-x', onclick: () => { s.terrain = s.terrain.filter((x) => x !== z); selZone = null; save(); draw(); U.undoToast('Zone retirée', () => { s.terrain.push(z); save(); draw(); }); } }, '✕'))));
+        s.groupes = s.groupes || [];
+        const de = s.groupeDe || {}, postes = s.postes || {};
+        const ef = Store.effectif(iso, s);
+        const ids = new Set(s.groupes.map((g) => g.id));
+        const presentes = Store.presentes(iso);
+        // une joueuse placée dans un groupe puis déclarée absente reste dans le tableau, pour l'en retirer
+        const absentes = Store.joueuses().filter((j) => ids.has(de[j.code]) && !presentes.includes(j));
+        const nb = (g) => presentes.filter((j) => de[j.code] === g.id).length;
+        const heads = [];
+        const placer = (code, gid) => {
+          s.groupeDe = s.groupeDe || {};
+          if (s.groupeDe[code] === gid) delete s.groupeDe[code]; else s.groupeDe[code] = gid;
+          save(); draw();
+        };
+        const ajouter = () => {
+          if (s.groupes.length >= U.GROUPES_MAX) return;
+          const prises = s.groupes.map((g) => g.couleur);
+          const c = (U.CHASUBLES.find((x) => !prises.includes(x.id)) || U.CHASUBLES[0]).id;
+          s.groupes.push({ id: 'g' + U.uid(), nom: U.chasuble(c).nom, couleur: c });
+          save(); draw();
+        };
+        const retirer = (g) => {
+          const k = s.groupes.indexOf(g);
+          const membres = Object.keys(s.groupeDe || {}).filter((c) => s.groupeDe[c] === g.id);
+          const copie = clone(g);
+          s.groupes.splice(k, 1);
+          membres.forEach((c) => { delete s.groupeDe[c]; });
+          save(); draw();
+          U.undoToast(`Groupe « ${g.nom || k + 1} » retiré`, () => {
+            s.groupes.splice(Math.min(k, s.groupes.length), 0, copie);
+            s.groupeDe = s.groupeDe || {};
+            membres.forEach((c) => { if (!s.groupeDe[c]) s.groupeDe[c] = copie.id; });
+            save(); draw();
+          });
+        };
+        const carte = (g, k) => {
+          const nom = h('input', { class: 'input sm grp-nom', value: g.nom || '', placeholder: 'Intitulé, ex. Chasuble rouge', maxlength: 30, 'aria-label': `Intitulé du groupe ${k + 1}` });
+          nom.addEventListener('input', () => { g.nom = nom.value; save(); if (heads[k]) heads[k].textContent = g.nom || `Groupe ${k + 1}`; });
+          const couleurs = h('span', { class: 'chas-pick' }, U.CHASUBLES.map((c) => h('button', {
+            class: 'chas-btn' + (g.couleur === c.id ? ' on' : ''), title: c.label, 'aria-label': c.label,
+            onclick: () => {
+              // l'intitulé suit la couleur tant qu'il n'a pas été changé à la main
+              if (!g.nom || g.nom === U.chasuble(g.couleur).nom) g.nom = c.nom;
+              g.couleur = c.id; save(); draw();
+            },
+          }, chas(c.id, 18))));
+          const n = nb(g);
+          return h('div', { class: 'grp', style: { '--c': U.chasuble(g.couleur).c } },
+            chas(g.couleur, 26), nom, couleurs,
+            h('span', { class: 'grp-nb' }, `${n} joueuse${n > 1 ? 's' : ''}`),
+            h('button', { class: 'icon-btn sm danger', title: 'Retirer le groupe', onclick: () => retirer(g) }, '✕'));
+        };
+        const ligne = (j) => {
+          const st = Store.statut(j.code, iso) || {};
+          const abs = absentes.includes(j);
+          // liste des postes au clic, et saisie libre pour un cas à part
+          const poste = h('input', { class: 'input sm poste', value: postes[j.code] || '', placeholder: 'Choisir', maxlength: 14, list: 'postes-f18', 'aria-label': `Poste du jour de ${Store.nom(j.code)}` });
+          poste.addEventListener('input', () => {
+            s.postes = s.postes || {};
+            if (poste.value.trim()) s.postes[j.code] = poste.value; else delete s.postes[j.code];
+            save();
+          });
+          return h('tr', { class: abs ? 'abs' : '' },
+            h('td', { class: 'b' }, h('span', { class: 'nomj' }, Store.nom(j.code), j.pole ? coq() : null),
+              st.statut === 'retard' ? h('span', { class: 'pres-tag retard sm' }, 'retard') : null,
+              abs ? h('span', { class: 'pres-tag absent sm' }, 'absente') : null),
+            h('td', {}, poste),
+            s.groupes.map((g) => {
+              const on = de[j.code] === g.id;
+              return h('td', { class: 'c' }, h('button', {
+                class: 'grp-cell' + (on ? ' on' : ''), style: { '--c': U.chasuble(g.couleur).c },
+                title: on ? `Retirer de « ${g.nom} »` : `Mettre dans « ${g.nom} »`, onclick: () => placer(j.code, g.id),
+              }, on ? chas(g.couleur, 16) : null));
+            }));
+        };
+        const lignes = presentes.concat(absentes);
+        U.clear(panel).append(
+          h('datalist', { id: 'postes-f18' }, U.POSTES.map((p) => h('option', { value: p }))),
+          h('div', { class: 'panel-t' }, 'EFFECTIF'),
+          h('div', { class: 'eff-auto' }, `OK ${ef.ok}${ef.ret ? ` (dont ${ef.ret} en retard)` : ''} · BL ${ef.bl} · ABS ${ef.abs} · ${ef.sansReponse} sans réponse`),
+          h('div', { class: 'note nomargin' }, s.groupes.length
+            ? 'Clique dans la colonne d\'un groupe pour y placer la joueuse, une seconde fois pour l\'en retirer.'
+            : 'Le tableau liste les joueuses présentes (les autres arrivent dès qu\'elles répondent). Ajoute un groupe pour les répartir.'),
+          s.groupes.length ? h('div', { class: 'grp-list' }, s.groupes.map(carte)) : null,
+          h('button', { class: 'btn ghost full add', disabled: s.groupes.length >= U.GROUPES_MAX, onclick: ajouter },
+            s.groupes.length >= U.GROUPES_MAX ? `${U.GROUPES_MAX} groupes au maximum` : '+ Groupe'),
+          lignes.length ? h('div', { class: 'table-wrap grp-wrap' }, h('table', { class: 'tbl grp-tbl' },
+            h('thead', {}, h('tr', {},
+              h('th', {}, `Joueuse (${presentes.length})`),
+              h('th', {}, 'Poste du jour'),
+              s.groupes.map((g, k) => h('th', { class: 'c', title: g.nom || '' }, h('span', { class: 'grp-th' }, chas(g.couleur, 14), heads[k] = h('span', { class: 'grp-th-n' }, g.nom || `Groupe ${k + 1}`)))))),
+            h('tbody', {}, lignes.map(ligne))))
+            : h('div', { class: 'empty small' }, 'Aucune joueuse présente pour l\'instant.'));
       };
-      sel.addEventListener('change', () => { blocCible = +sel.value; });
-      const pos = (e) => { const r = host.querySelector('svg').getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
-      host.addEventListener('pointerdown', (e) => {
-        const z = e.target.getAttribute && e.target.getAttribute('data-zone');
-        if (z) { selZone = z; draw(); return; }
-        const [x, y] = pos(e);
-        draft = { id: 'z' + U.uid(), bloc: blocCible, x, y, w: 0, h: 0, x0: x, y0: y };
-        host.setPointerCapture(e.pointerId);
-      });
-      host.addEventListener('pointermove', (e) => {
-        if (!draft) return;
-        const [x, y] = pos(e);
-        draft.x = Math.min(x, draft.x0); draft.y = Math.min(y, draft.y0); draft.w = Math.abs(x - draft.x0); draft.h = Math.abs(y - draft.y0);
-        draw();
-      });
-      host.addEventListener('pointerup', () => {
-        if (!draft) return;
-        if (draft.w > 0.04 && draft.h > 0.02) { delete draft.x0; delete draft.y0; s.terrain.push(draft); save(); }
-        draft = null; draw();
-      });
       draw();
-      return h('div', { class: 'panel' },
-        h('div', { class: 'panel-t' }, 'ORGA TERRAIN'),
-        h('div', { class: 'terrain-ed' }, host,
-          h('div', { class: 'terrain-help' },
-            h('label', { class: 'fld' }, 'Zone pour le', sel),
-            h('div', { class: 'note' }, 'Glisse sur le terrain pour placer la situation choisie. Clique une zone pour la sélectionner.'),
-            list)));
+      return panel;
     }
 
     function dupliquer() {
