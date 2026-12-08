@@ -1,6 +1,7 @@
 /* Planification 2026-2027 (sans les absences du staff). */
 window.PLANIF_2627 = {
- "source": "Planification PERF SRR.xlsx (bureau), convertie le 2026-11-28",
+ "source": "Planification PERF SRR.xlsx (bureau), convertie le 2026-12-08",
+ "version": "2026-12-03",
  "entries": [
   {
    "agenda": "collectif",
@@ -31,44 +32,44 @@ window.PLANIF_2627 = {
    "id": "p003"
   },
   {
+   "agenda": "tf",
    "debut": "2026-09-05",
    "fin": "2026-09-06",
    "texte": "STAGE CLUB",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p004"
+   "id": "p004",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-09-07",
    "fin": "2026-09-11",
    "texte": "YO-YO",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p005"
+   "id": "p005",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-09-19",
    "fin": "2026-09-20",
    "texte": "7'S BRASSAGE",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p007"
+   "id": "p007",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-09-26",
    "fin": "2026-09-27",
    "texte": "7'S FINAL",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p009"
+   "id": "p009",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-09-28",
    "fin": "2026-09-30",
    "texte": "Max muscu Vitesse 10/20/50m, DC 3RM, Broad Jump, traction",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p010"
+   "id": "p010",
+   "type": "temps-fort"
   },
   {
    "agenda": "avants",
@@ -92,12 +93,12 @@ window.PLANIF_2627 = {
    "id": "p013"
   },
   {
+   "agenda": "tf",
    "debut": "2026-10-01",
    "fin": "2026-10-02",
    "texte": "Max muscu",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p014"
+   "id": "p014",
+   "type": "temps-fort"
   },
   {
    "agenda": "troisquarts",
@@ -107,36 +108,36 @@ window.PLANIF_2627 = {
    "id": "p015"
   },
   {
+   "agenda": "tf",
    "debut": "2026-10-03",
    "fin": "2026-10-04",
    "texte": "JOURNÉE CLUB",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p016"
+   "id": "p016",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-10-10",
    "fin": "2026-10-11",
    "texte": "SRR - MASSY",
-   "type": "match",
-   "agenda": "tf",
-   "id": "p017"
+   "id": "p017",
+   "type": "match"
   },
   {
+   "agenda": "tf",
    "debut": "2026-10-12",
    "fin": "2026-10-16",
    "texte": "Max Squat 3RM",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p018"
+   "id": "p018",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-10-17",
    "fin": "2026-10-18",
    "texte": "SRR - BOBIGNY",
-   "type": "match",
-   "agenda": "tf",
-   "id": "p019"
+   "id": "p019",
+   "type": "match"
   },
   {
    "agenda": "avants",
@@ -174,65 +175,65 @@ window.PLANIF_2627 = {
    "id": "p024"
   },
   {
+   "agenda": "tf",
    "debut": "2026-11-07",
    "fin": "2026-11-08",
    "texte": "BRIVE - SRR",
-   "type": "match",
-   "agenda": "tf",
-   "id": "p025"
+   "id": "p025",
+   "type": "match"
   },
   {
+   "agenda": "tf",
    "debut": "2026-11-14",
    "fin": "2026-11-15",
    "texte": "SRR - BORDEAUX",
-   "type": "match",
-   "agenda": "tf",
-   "id": "p026"
+   "id": "p026",
+   "type": "match"
   },
   {
+   "agenda": "tf",
    "debut": "2026-11-16",
    "fin": "2026-11-16",
    "texte": "Entraînement leadeuses",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p027"
+   "id": "p027",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-11-19",
    "fin": "2026-11-19",
    "texte": "OFF",
-   "type": "repos",
-   "agenda": "tf",
-   "id": "p029"
+   "id": "p029",
+   "type": "repos"
   },
   {
+   "agenda": "tf",
    "debut": "2026-11-21",
    "fin": "2026-11-22",
    "texte": "REPOS",
-   "type": "repos",
-   "agenda": "tf",
-   "id": "p030"
+   "id": "p030",
+   "type": "repos"
   },
   {
+   "agenda": "tf",
    "debut": "2026-11-28",
    "fin": "2026-11-29",
    "texte": "LILLE - SRR",
-   "type": "match",
-   "agenda": "tf",
-   "id": "p032"
+   "id": "p032",
+   "type": "match"
   },
   {
    "agenda": "avants",
    "debut": "2026-12-01",
    "fin": "2026-12-20",
-   "texte": "Touche : \nTouche en lecture\n\nMêlée : \nFocus posture et connexion 2eme ligne + projection avant (travail triangle)",
+   "texte": "Touche : \nTouche en lecture + touche à 6\n\nMêlée : \nAméliorer les liaisons premières lignes et la projection vers l'avant pour baisser le centre de gravité",
    "id": "p033"
   },
   {
    "agenda": "collectif",
    "debut": "2026-12-01",
    "fin": "2026-12-20",
-   "texte": "Redistribution 3L & POD grand côté (derrière une 3/4 si RDF Positif)\n\nJeu pénétrant zone d'action (TIC & TAC) et attitude au contact",
+   "texte": "Offensif : Redistribution 3L\n\nDéfensif : Circulation & redistribution défensive après lancement et sur jeu déployé",
    "id": "p034"
   },
   {
@@ -253,54 +254,54 @@ window.PLANIF_2627 = {
    "agenda": "troisquarts",
    "debut": "2026-12-01",
    "fin": "2026-12-20",
-   "texte": "Démarquage ailiaire bout de ligne + variante en RDF neutre (jeu après contact)\n\nJeu sur la défense en SWITCH",
+   "texte": "Offensif : Démarquage ailiaire bout de ligne + variante en RDF neutre (jeu après contact)\n\nDéfensif : Marquage défensif",
    "id": "p037"
   },
   {
+   "agenda": "tf",
    "debut": "2026-12-05",
    "fin": "2026-12-06",
    "texte": "SRR - STADE FRANÇAIS",
-   "type": "match",
-   "agenda": "tf",
-   "id": "p038"
+   "id": "p038",
+   "type": "match"
   },
   {
+   "agenda": "tf",
    "debut": "2026-12-07",
    "fin": "2026-12-11",
    "texte": "SEMAINE MAX POL OLYMPIQUE DC, SQUAT, TRACTION YOYO, SPRINT BROADJUMP",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p039"
+   "id": "p039",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-12-12",
    "fin": "2026-12-13",
    "texte": "STADE ROCHELAIS - SRR",
-   "type": "match",
-   "agenda": "tf",
-   "id": "p040"
+   "id": "p040",
+   "type": "match"
   },
   {
+   "agenda": "tf",
    "debut": "2026-12-14",
    "fin": "2026-12-18",
    "texte": "SEMAINE MAX DC, SQUAT, TRACTION YOYO, SPRINT BROADJUMP",
-   "type": "temps-fort",
-   "agenda": "tf",
-   "id": "p041"
+   "id": "p041",
+   "type": "temps-fort"
   },
   {
+   "agenda": "tf",
    "debut": "2026-12-19",
    "fin": "2026-12-20",
    "texte": "REPOS",
-   "type": "repos",
-   "agenda": "tf",
-   "id": "p042"
+   "id": "p042",
+   "type": "repos"
   },
   {
    "agenda": "collectif",
    "debut": "2027-01-04",
    "fin": "2027-01-31",
-   "texte": "COD en échauffement",
+   "texte": "Offensif : POD grand côté (derrière une 3/4 si RDF Positif)",
    "id": "p043"
   },
   {

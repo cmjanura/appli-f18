@@ -861,9 +861,53 @@
             window.PLANIF_2627.entries.forEach((e) => Store.saveEntry(JSON.parse(JSON.stringify(e))));
             render(); U.toast('Planification de l\'Excel importée');
           } }, "Importer la planification de l'Excel") : null,
+          (Store.s.planif.entries || []).length && Store.estAdmin() && diffExcel().n ? h('button', { class: 'btn small ghost', onclick: majExcelModal }, "Mettre à jour depuis l'Excel") : null,
           h('button', { class: 'btn small red', onclick: () => entryModal({ agenda: 'collectif', debut: cur, fin: U.addDays(cur, 6), texte: '' }) }, '+ Ajouter'))),
       scroller));
     requestAnimationFrame(() => { scroller.scrollLeft = Math.max(0, (col(cur) - 2) * COLW); });
+  }
+  /* Mise à jour depuis l'Excel (v0.13) : l'Excel remplace les cases qui viennent de lui (identifiants p000, p001…, gardés
+     d'une conversion à l'autre par « Mise en ligne/maj_planification.py ») ; les cases ajoutées dans l'appli ne bougent pas.
+     Bouton visible de l'administrateur seulement, quand l'Excel publié diffère de ce qu'il y a dans l'appli. */
+  const DEPUIS_EXCEL = /^p\d{3}$/;
+  const CLES_ENTREE = ['agenda', 'debut', 'fin', 'texte', 'type'];
+  const propreEntree = (e) => { const o = {}; ['id', ...CLES_ENTREE].forEach((k) => { if (e[k] != null) o[k] = e[k]; }); return o; };
+  function diffExcel() {
+    const xl = (window.PLANIF_2627 || {}).entries || [];
+    const ent = Store.s.planif.entries || [];
+    const parId = new Map(ent.map((e) => [e.id, e]));
+    const ids = new Set(xl.map((e) => e.id));
+    const ajouts = xl.filter((e) => !parId.has(e.id));
+    const modifs = xl.filter((e) => parId.has(e.id) && CLES_ENTREE.some((k) => (e[k] || '') !== (parId.get(e.id)[k] || '')));
+    const retraits = ent.filter((e) => DEPUIS_EXCEL.test(e.id) && !ids.has(e.id));
+    return { ajouts, modifs, retraits, parId, n: ajouts.length + modifs.length + retraits.length };
+  }
+  function majExcelModal() {
+    const d = diffExcel();
+    const v = (window.PLANIF_2627 || {}).version;
+    const pl = (n, quoi) => `${n} ${n > 1 ? `cases ${quoi}s` : `case ${quoi}`}`;
+    const ligne = (e, quoi) => h('tr', {}, h('td', { class: 'b' }, quoi), h('td', {}, Store.agenda(e.agenda).label),
+      h('td', {}, e.debut === e.fin ? U.fmtDM(e.debut) : `${U.fmtDM(e.debut)} au ${U.fmtDM(e.fin)}`),
+      h('td', { class: 'wrap' }, (e.texte || '').split('\n').map((l) => l.trim()).filter(Boolean).join(' · ').replace(/: · /g, ': ')));
+    const close = U.modal("Mettre à jour depuis l'Excel", h('div', { class: 'stack' },
+      h('div', { class: 'note nomargin' }, `Excel « Planification PERF SRR »${v ? ` du ${U.fmtLong(v)}` : ''} : ${pl(d.modifs.length, 'modifiée')}, ${pl(d.ajouts.length, 'ajoutée')}, ${pl(d.retraits.length, 'retirée')}. `
+        + "Les cases ajoutées directement dans l'appli ne bougent pas."),
+      h('table', { class: 'tbl' }, h('tbody', {}, [...d.modifs.map((e) => ligne(e, 'Modifiée')), ...d.ajouts.map((e) => ligne(e, 'Ajoutée')),
+        ...d.retraits.map((e) => ligne(e, 'Retirée'))])),
+      h('div', { class: 'row gap' },
+        h('button', { class: 'btn red', onclick: () => {
+          const anciens = d.modifs.map((e) => JSON.parse(JSON.stringify(d.parId.get(e.id))));
+          const retires = d.retraits.map((e) => JSON.parse(JSON.stringify(e)));
+          [...d.modifs, ...d.ajouts].forEach((e) => Store.saveEntry(propreEntree(JSON.parse(JSON.stringify(e)))));
+          d.retraits.forEach((e) => Store.deleteEntry(e.id));
+          close(); render();
+          U.undoToast('Plan de saison mis à jour depuis l\'Excel', () => {
+            [...anciens, ...retires].forEach((e) => Store.saveEntry(e));
+            d.ajouts.forEach((e) => Store.deleteEntry(e.id));
+            render();
+          });
+        } }, 'Mettre à jour'),
+        h('button', { class: 'btn ghost', onclick: () => close() }, 'Annuler'))), { wide: true });
   }
   function isoWeek(iso) { // numéro de semaine ISO
     const d = U.parse(iso); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
