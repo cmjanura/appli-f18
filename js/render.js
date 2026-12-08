@@ -48,8 +48,16 @@
   }
   const T = (x, y, txt, o = {}) => `<text x="${x}" y="${y}" font-family="${o.f || BODY}" font-size="${o.s || 18}" font-weight="${o.w || 700}" fill="${o.c || INK}" text-anchor="${o.a || 'start'}"${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${X(txt)}</text>`;
   const open = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="${PAPER}"/>`;
+  /* Couleurs au choix des éléments du schéma (v0.12) : joueuses, plots, piquets, boudins, boucliers, lignes, flèches.
+     Sans couleur choisie, chaque élément garde sa couleur habituelle (DEFAUT). */
+  const COULEURS = { bleu: '#1F5FD1', rouge: '#E21F26', jaune: '#FFD200', orange: '#F7941D', violet: '#8E44C9', blanc: '#FFFFFF', noir: '#141414' };
+  const DEFAUT = { att: 'bleu', def: 'rouge', plot: 'orange', piquet: 'jaune', boudin: 'noir', bouclier: 'blanc', ligne: 'blanc', fleche: 'blanc' };
+  const coul = (o, t) => COULEURS[o.c] || COULEURS[DEFAUT[t]];
+  const bord = (hex) => (hex === '#FFFFFF' || hex === '#FFD200' ? INK : '#FFFFFF'); // contour lisible sur l'herbe
+  const marqueurs = () => Object.entries(COULEURS).filter(([k]) => k !== 'blanc')
+    .map(([k, v]) => `<marker id="ah-${k}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${v}"/></marker>`).join('');
   const defs = () => `<defs>
-    <marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FFFFFF"/></marker>
+    <marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#FFFFFF"/></marker>${marqueurs()}
     <marker id="ahk" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${INK}"/></marker>
   </defs>`;
 
@@ -355,7 +363,7 @@
     const zx = x + z.x * w, zy = y + z.y * h, zw = z.w * w, zh = z.h * h;
     const col = opts.sel === 'z' + i ? '#FFD200' : '#FFFFFF';
     const hit = opts.edit ? ` data-hit="z${i}"` : '';
-    let s = `<rect x="${f1(zx)}" y="${f1(zy)}" width="${f1(zw)}" height="${f1(zh)}" fill="#FFFFFF" fill-opacity=".10" stroke="${col}" stroke-width="3" pointer-events="none"/>`;
+    let s = `<rect x="${f1(zx)}" y="${f1(zy)}" width="${f1(zw)}" height="${f1(zh)}" fill="#FFFFFF" fill-opacity=".10" stroke="${col}" stroke-width="${3 * (opts.sw || 1)}" pointer-events="none"/>`;
     if (opts.edit) s += `<rect x="${f1(zx)}" y="${f1(zy)}" width="${f1(zw)}" height="${f1(zh)}" fill="none" stroke="transparent" stroke-width="16"${hit}/>`;
     const fs = opts.cs || 18, d = 18, t = 6, m = fs / 2 + 6;
     if (+z.dimH > 0) {
@@ -376,9 +384,9 @@
   /* Ligne nommée (ligne du terrain de rugby ou ligne libre) : trait blanc plein ou pointillé, nom écrit le long du trait */
   function ligneSvg(l, i, x, y, w, h, opts) {
     let x1 = x + l.x1 * w, y1 = y + l.y1 * h, x2 = x + l.x2 * w, y2 = y + l.y2 * h;
-    const col = opts.sel === 'l' + i ? '#FFD200' : '#FFFFFF';
+    const col = opts.sel === 'l' + i ? '#FFD200' : coul(l, 'ligne');
     const dash = l.style === 'pointille' ? ' stroke-dasharray="12 9"' : '';
-    let s = `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${col}" stroke-width="3"${dash} pointer-events="none"/>`;
+    let s = `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${col}" stroke-width="${3 * (opts.sw || 1)}"${dash} pointer-events="none"/>`;
     if (opts.edit) s += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="transparent" stroke-width="20" data-hit="l${i}"/>`;
     if (l.nom) {
       // le nom se lit de gauche à droite (ou de bas en haut), au départ du trait, au-dessus ; en dessous s'il sortirait du schéma
@@ -406,16 +414,22 @@
       .map(([id, px, py]) => `<circle cx="${f1(x + px * w)}" cy="${f1(y + py * h)}" r="9" fill="#FFD200" stroke="${INK}" stroke-width="2" data-hit="${sel}:${id}"/>`).join('');
   }
 
+  /* Bouclier vu du dessus (v0.12) : bande arrondie, bombée vers le haut. ys : haut des extrémités, L : demi-largeur,
+     k : bombé, t : épaisseur. */
+  const arcBouclier = (cx, ys, L, k, t) => `M${f1(cx - L)} ${f1(ys)}Q${f1(cx)} ${f1(ys - 2 * k)} ${f1(cx + L)} ${f1(ys)}L${f1(cx + L)} ${f1(ys + t)}Q${f1(cx)} ${f1(ys + t - 2 * k)} ${f1(cx - L)} ${f1(ys + t)}Z`;
+
   function schemaInner(sc, x, y, w, h, opts = {}) {
     let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${FIELD}"/>`;
     const P = (px, py) => [x + px * w, y + py * h];
+    const sw = opts.sw || 1; // v0.12 : traits plus épais quand le schéma est réduit (plusieurs pages sur la fiche)
     (sc.zones || []).forEach((z, i) => { s += zoneSvg(z, i, x, y, w, h, opts); });
     (sc.lignes || []).forEach((l, i) => { s += ligneSvg(l, i, x, y, w, h, opts); });
     (sc.fleches || []).forEach((f, i) => {
       const [x1, y1] = P(f.x1, f.y1), [x2, y2] = P(f.x2, f.y2);
       const dash = f.k === 'course' ? ' stroke-dasharray="12 9"' : '';
       const sel = opts.sel === 'f' + i;
-      s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? '#FFD200' : '#FFFFFF'}" stroke-width="${sel ? 6 : 4.5}"${dash} marker-end="url(#ah)" stroke-linecap="round"${opts.edit ? ` data-hit="f${i}"` : ''}/>`;
+      const fc = COULEURS[f.c] && f.c !== 'blanc' ? f.c : null; // flèche de couleur (v0.12)
+      s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel ? '#FFD200' : fc ? COULEURS[fc] : '#FFFFFF'}" stroke-width="${sel ? 6 : 4.5 * sw}"${dash} marker-end="url(#${fc ? 'ah-' + fc : 'ah'})" stroke-linecap="round"${opts.edit ? ` data-hit="f${i}"` : ''}/>`;
       if (opts.edit) s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="22" data-hit="f${i}"/>`;
     });
     (sc.items || []).forEach((it, i) => {
@@ -424,8 +438,31 @@
       const sel = opts.sel === 'i' + i;
       const ring = sel ? `<circle cx="${cx}" cy="${cy}" r="27" fill="none" stroke="#FFD200" stroke-width="4"/>` : '';
       const r = opts.r || 17;
+      const col = coul(it, it.t), bd = bord(col);
+      const rot = (x) => (+it.rot ? `<g transform="rotate(${+it.rot} ${f1(cx)} ${f1(cy)})">${x}</g>` : x);
       if (it.t === 'att' || it.t === 'def') {
-        s += ring + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${it.t === 'att' ? ATT : DEF}" stroke="#fff" stroke-width="3"${hit}/>`;
+        // v0.12 : défenseuse avec bouclier, posé devant elle (vers le haut, puis tourné avec « Tourner le bouclier »)
+        if (it.t === 'def' && it.bouclier) {
+          const L = r * 1.15, k = r * 0.5, t = r * 0.62, ys = cy - r - 3 - t + k;
+          s += rot(`<path d="${arcBouclier(cx, ys, L, k, t)}" fill="#FFFFFF" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"${hit}/>`);
+        }
+        s += ring + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" stroke="${bd}" stroke-width="3"${hit}/>`;
+      } else if (it.t === 'piquet') {
+        // piquet planté : tige de couleur sur un pied noir
+        const ht = r * 1.25, pied = cy + ht * 0.75;
+        s += ring + `<ellipse cx="${f1(cx)}" cy="${f1(pied)}" rx="${f1(r * 0.6)}" ry="${f1(r * 0.24)}" fill="${INK}"/>` +
+          `<line x1="${f1(cx)}" y1="${f1(cy - ht)}" x2="${f1(cx)}" y2="${f1(pied)}" stroke="${INK}" stroke-width="${f1(r * 0.55)}" stroke-linecap="round"/>` +
+          `<line x1="${f1(cx)}" y1="${f1(cy - ht)}" x2="${f1(cx)}" y2="${f1(pied)}" stroke="${col}" stroke-width="${f1(r * 0.3)}" stroke-linecap="round"/>` +
+          `<rect x="${f1(cx - r * 0.6)}" y="${f1(cy - ht - 4)}" width="${f1(r * 1.2)}" height="${f1(ht * 1.75 + 8)}" fill="transparent"${hit}/>`;
+      } else if (it.t === 'boudin') {
+        // boudin de plaquage : cylindre debout, deux bandes
+        const bw = r * 1.15, bh = r * 2.5;
+        s += ring + rot(`<rect x="${f1(cx - bw / 2)}" y="${f1(cy - bh / 2)}" width="${f1(bw)}" height="${f1(bh)}" rx="${f1(bw / 2)}" fill="${col}" stroke="${bd}" stroke-width="2.5"${hit}/>` +
+          [-0.2, 0.2].map((k) => `<line x1="${f1(cx - bw / 2 + 2)}" y1="${f1(cy + k * bh)}" x2="${f1(cx + bw / 2 - 2)}" y2="${f1(cy + k * bh)}" stroke="${bd}" stroke-width="2" opacity=".7" pointer-events="none"/>`).join(''));
+      } else if (it.t === 'bouclier') {
+        // bouclier de contact vu du dessus : bande arrondie, le bombé vers l'avant
+        const L = r * 1.2, k = r * 0.55, t = r * 0.75;
+        s += ring + rot(`<path d="${arcBouclier(cx, cy - t / 2 + k / 2, L, k, t)}" fill="${col}" stroke="${bd}" stroke-width="2.5" stroke-linejoin="round"${hit}/>`);
       } else if (it.t === 'anim') {
         // animateur : carré noir marqué « A », le même quel que soit le coach
         const a = r * 0.95;
@@ -434,28 +471,161 @@
       } else if (it.t === 'ballon') {
         s += ring + `<ellipse cx="${cx}" cy="${cy}" rx="${r * 0.85}" ry="${r * 0.55}" fill="#fff" stroke="${INK}" stroke-width="2.5" transform="rotate(-30 ${cx} ${cy})"${hit}/>`;
       } else if (it.t === 'plot') {
-        s += ring + `<path d="M${cx - 12} ${cy + 10}L${cx} ${cy - 13}L${cx + 12} ${cy + 10}z" fill="#F7941D" stroke="#fff" stroke-width="2"${hit}/>`;
+        s += ring + `<path d="M${cx - 12} ${cy + 10}L${cx} ${cy - 13}L${cx + 12} ${cy + 10}z" fill="${col}" stroke="${bd}" stroke-width="2"${hit}/>`;
       } else if (it.t === 'texte') {
         s += `<text x="${cx}" y="${cy}" font-family="${BODY}" font-size="${opts.fs || 20}" font-weight="700" fill="#fff" paint-order="stroke" stroke="${INK}" stroke-width="3"${hit}>${X(it.label || 'Texte')}</text>`;
         if (sel) s += `<circle cx="${cx - 8}" cy="${cy - 7}" r="5" fill="#FFD200"/>`;
       }
       if (it.label && it.t !== 'texte') {
-        s += `<text x="${cx}" y="${cy + r + 23}" text-anchor="middle" font-family="${BODY}" font-size="${opts.fs || 20}" font-weight="700" fill="#fff" paint-order="stroke" stroke="${INK}" stroke-width="3">${X(it.label)}</text>`;
+        // sous le pied du piquet, le bas du boudin, ou le bouclier d'une défenseuse quand il est tourné vers le bas
+        const bqBas = it.t === 'def' && it.bouclier && Math.cos((+it.rot || 0) * Math.PI / 180) < -0.3;
+        const bas = it.t === 'boudin' || it.t === 'piquet' ? r * 1.4 : bqBas ? r * 2.5 : r;
+        s += `<text x="${cx}" y="${cy + bas + 23}" text-anchor="middle" font-family="${BODY}" font-size="${opts.fs || 20}" font-weight="700" fill="#fff" paint-order="stroke" stroke="${INK}" stroke-width="3">${X(it.label)}</text>`;
       }
     });
     if (opts.edit) s += poignees(sc, x, y, w, h, opts.sel);
     return s;
   }
 
-  /* Carte de texte au style de l'affiche : titre condensé espacé, filet, texte */
+  /* Pages du schéma (v0.12) : la page 1 reste f.schema (lue telle quelle par les applis d'avant la v0.12),
+     les pages 2 à 4 sont dans f.pages, chacune avec un identifiant et un titre court facultatif. */
+  const MAX_PAGES = 4;
+  function pagesSchema(f) {
+    const l = [f.schema || {}];
+    (Array.isArray(f.pages) ? f.pages : []).forEach((p) => { if (p) l.push(p); });
+    return l.slice(0, MAX_PAGES);
+  }
+
+  /* Pastille d'une page : numéro sur carré rouge, puis titre en capitales sur fond noir */
+  function pageTag(x, y, num, titre, maxW) {
+    const t = String(titre || '').toUpperCase(), hh = 30, nw = num ? 30 : 0;
+    let tw = 0, txt = t;
+    if (t) {
+      ctx.font = `700 19px ${DIN}`;
+      const mes = (s) => ctx.measureText(s).width + s.length * 1.2;
+      while (txt.length > 1 && mes(txt) + 20 + nw > maxW) txt = txt.slice(0, -1);
+      if (txt !== t) txt = txt.replace(/\s+$/, '') + '…';
+      tw = mes(txt) + 20;
+    }
+    let o = `<rect x="${f1(x)}" y="${y}" width="${f1(nw + tw)}" height="${hh}" rx="5" fill="${INK}" stroke="#fff" stroke-width="1.5"/>`;
+    if (num) o += `<rect x="${f1(x)}" y="${y}" width="${nw}" height="${hh}" rx="5" fill="${RED}" stroke="#fff" stroke-width="1.5"/>` + T(f1(x + nw / 2), y + 24, num, { f: DIN, s: 24, c: '#FFFFFF', a: 'middle' });
+    if (t) o += T(f1(x + nw + 10), y + 22, txt, { f: DIN, s: 19, c: '#FFFFFF', ls: 1.2 });
+    return o;
+  }
+
+  /* Le cadre du schéma de la fiche : une page en grand ; 2 pages côte à côte ; 3 ou 4 pages en grille 2 × 2.
+     Chaque page réduite garde les proportions du schéma (748 × 432), avec des joueuses et des traits un peu plus gros. */
+  function schemaPages(l, x, y, w, h) {
+    if (l.length <= 1) {
+      const p = l[0] || {};
+      let o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${FIELD}" stroke="${INK}" stroke-width="3"/>`;
+      o += schemaInner(p, x, y, w, h);
+      if (p.titre) o += pageTag(x + 12, y + 12, null, p.titre, w - 24);
+      return o;
+    }
+    const g = 12;
+    let cw, ch, cells;
+    if (l.length === 2) {
+      cw = (w - g) / 2; ch = cw * h / w;
+      const cy = y + (h - ch) / 2;
+      cells = [[x, cy], [x + cw + g, cy]];
+    } else {
+      ch = (h - g) / 2; cw = ch * w / h;
+      const x0 = x + (w - (2 * cw + g)) / 2;
+      cells = [[x0, y], [x0 + cw + g, y], [x0, y + ch + g], [x0 + cw + g, y + ch + g]];
+    }
+    const k = cw / w;
+    let o = '';
+    l.forEach((p, n) => {
+      const [cx, cy] = cells[n];
+      o += `<clipPath id="pg${n}"><rect x="${f1(cx)}" y="${f1(cy)}" width="${f1(cw)}" height="${f1(ch)}" rx="6"/></clipPath>`;
+      o += `<g clip-path="url(#pg${n})"><g transform="translate(${f1(cx)} ${f1(cy)}) scale(${k.toFixed(4)})">` +
+        schemaInner(p, 0, 0, w, h, { r: 22, fs: 26, cs: 23, sw: 1.5 }) + '</g></g>';
+      o += `<rect x="${f1(cx)}" y="${f1(cy)}" width="${f1(cw)}" height="${f1(ch)}" rx="6" fill="none" stroke="${INK}" stroke-width="2.5"/>`;
+      o += pageTag(cx + 7, cy + 7, n + 1, p.titre, cw - 14);
+    });
+    return o;
+  }
+
+  /* Carte de texte au style de l'affiche : titre condensé espacé, filet, texte.
+     opts.dark (v0.12, le But) : bloc noir, titre rouge, texte blanc, comme les blocs noirs de l'affiche. */
   function card(x, y, w, h, title, text, opts = {}) {
-    let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/>`;
+    const dark = !!opts.dark;
+    let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${dark ? INK : '#FFFFFF'}" stroke="${dark ? INK : LINE}" stroke-width="2"/>`;
     s += `<rect x="${x}" y="${y}" width="6" height="${h}" rx="3" fill="${opts.accent || RED}"/>`;
-    s += T(x + 22, y + 34, title.toUpperCase(), { f: DIN, s: 22, ls: 2.4 });
+    s += T(x + 22, y + 34, title.toUpperCase(), { f: DIN, s: 22, ls: 2.4, c: dark ? '#FF7A7E' : INK });
     const f = fit(text || '', w - 40, h - 58, [23, 21, 19, 17, 15], 600, BODY, 1.3);
-    s += textLines(f, x + 22, { top: y + 48, anchor: 'start', weight: 600, fill: INK });
+    s += textLines(f, x + 22, { top: y + 48, anchor: 'start', weight: 600, fill: dark ? '#FFFFFF' : INK });
     return s;
   }
+
+  /* Carte « Consignes » (v0.12) : consignes communes (ancienne case, si elle est remplie), puis attaque et défense,
+     chacune sous un intertitre à la couleur de ses joueuses sur le schéma (bleu attaque, rouge défense).
+     Une seule taille de texte pour toute la carte, la plus grande qui tient. */
+  function cardConsignes(x, y, w, h, f) {
+    const parts = [
+      { lab: null, txt: f.consignes },
+      { lab: 'ATTAQUE', col: ATT, txt: f.consignesAtt },
+      { lab: 'DÉFENSE', col: DEF, txt: f.consignesDef },
+    ].filter((p) => String(p.txt || '').trim());
+    if (!parts.some((p) => p.lab)) return card(x, y, w, h, 'Consignes', f.consignes);
+    let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/>`;
+    s += `<rect x="${x}" y="${y}" width="6" height="${h}" rx="3" fill="${RED}"/>`;
+    s += T(x + 22, y + 34, 'CONSIGNES', { f: DIN, s: 22, ls: 2.4 });
+    const LAB = 26, GAP = 12, maxW = w - 40, dispo = h - 48 - 14;
+    const SIZES = [23, 21, 19, 17, 16, 15, 14, 13];
+    let size = SIZES[SIZES.length - 1], wr = null;
+    for (const sz of SIZES) {
+      const l = parts.map((p) => wrap(p.txt, sz, 600, BODY, maxW));
+      const tot = l.reduce((t, li, i) => t + (parts[i].lab ? LAB : 0) + li.length * sz * 1.3, 0) + GAP * (parts.length - 1);
+      size = sz; wr = l;
+      if (tot <= dispo) break;
+    }
+    let yy = y + 48;
+    parts.forEach((p, i) => {
+      if (p.lab) {
+        s += `<circle cx="${x + 29}" cy="${yy + 12}" r="7" fill="${p.col}"/>`;
+        s += T(x + 44, yy + 19, p.lab, { f: DIN, s: 20, c: p.col, ls: 2 });
+        yy += LAB;
+      }
+      const reste = y + h - 10 - yy, max = Math.max(1, Math.floor(reste / (size * 1.3)));
+      const lines = wr[i].slice(0, max);
+      if (wr[i].length > max) lines[max - 1] = lines[max - 1].replace(/\s*\S*$/, '') + '…';
+      s += textLines({ lines, size, lh: size * 1.3 }, x + 22, { top: yy, anchor: 'start', weight: 600, fill: INK });
+      yy += lines.length * size * 1.3 + GAP;
+    });
+    return s;
+  }
+
+  /* Pile de cartes dans une colonne de la fiche (v0.12). Chaque carte reçoit d'abord la hauteur qu'il faut à son texte
+     (en taille 17), puis le reste de la colonne se partage selon les poids. Si tout ne tient pas, les hauteurs se
+     réduisent en proportion et le texte passe en plus petit. */
+  const LH17 = 17 * 1.3;
+  const lignes17 = (txt, w) => (String(txt || '').trim() ? wrap(txt, 17, 600, BODY, w - 40).length : 1);
+  function pile(x, w, cartes, top = 180, bas = 826, gap = 16) {
+    cartes = cartes.filter(Boolean);
+    const dispo = bas - top - gap * (cartes.length - 1);
+    const besoin = cartes.map((c) => Math.max(c.min || 86, Math.ceil(58 + c.n(w) * LH17 + 6)));
+    const somme = besoin.reduce((t, b) => t + b, 0), poids = cartes.reduce((t, c) => t + c.p, 0);
+    const hs = somme <= dispo
+      ? besoin.map((b, i) => b + (dispo - somme) * cartes[i].p / poids)
+      : besoin.map((b) => dispo * b / somme);
+    let yy = top, s = '';
+    cartes.forEach((c, i) => {
+      const hh = i === cartes.length - 1 ? bas - yy : Math.round(hs[i]);
+      s += c.d(x, yy, w, hh);
+      yy += hh + gap;
+    });
+    return s;
+  }
+  /* Une carte de texte simple pour la pile */
+  const carte = (titre, txt, p, opts = {}) => ({ p, min: opts.min, n: (w) => lignes17(txt, w), d: (x, y, w, hh) => card(x, y, w, hh, titre, txt, opts) });
+  /* La carte Consignes : lignes du texte, plus la place des intertitres Attaque et Défense */
+  const lignesConsignes = (f, w) => {
+    const parts = [f.consignes, f.consignesAtt, f.consignesDef].filter((t) => String(t || '').trim());
+    const sep = String(f.consignesAtt || '').trim() || String(f.consignesDef || '').trim();
+    return parts.reduce((t, x) => t + lignes17(x, w), 0) + (sep ? parts.length * 1.7 : 0);
+  };
 
   /* Contexte d'une fiche dans une séance : bloc, atelier, numéro */
   function ficheCtx(f, s) {
@@ -483,13 +653,14 @@
       { k: 'COMBAT', fist: c.l.combat, sub: U.COMBAT[c.l.combat], w: 170 },
     ]) : [];
     o += header(kicker || 'FICHE SITUATION', f.titre || 'Situation', tiles);
-    // colonne gauche
-    o += card(36, 180, 380, 120, 'Lancement', f.lancement);
-    o += card(36, 316, 380, 236, 'Consignes', f.consignes);
-    o += card(36, 568, 380, 258, 'Comportements attendus', f.comportements, { accent: INK });
-    // centre : schéma puis intensités
-    o += `<rect x="436" y="180" width="748" height="432" rx="8" fill="${FIELD}" stroke="${INK}" stroke-width="3"/>`;
-    o += schemaInner(f.schema || {}, 436, 180, 748, 432);
+    // colonne gauche (v0.12) : le but (bloc noir, s'il est rempli), le lancement, les consignes attaque et défense
+    o += pile(36, 380, [
+      String(f.but || '').trim() ? carte('But', f.but, 0.6, { dark: true }) : null,
+      carte('Lancement', f.lancement, 0.6),
+      { p: 3, min: 150, n: (w) => lignesConsignes(f, w), d: (x, y, w, hh) => cardConsignes(x, y, w, hh, f) },
+    ]);
+    // centre : schéma (jusqu'à 4 pages, v0.12) puis intensités
+    o += schemaPages(pagesSchema(f), 436, 180, 748, 432);
     o += `<rect x="436" y="628" width="748" height="198" rx="8" fill="#FFFFFF" stroke="${LINE}" stroke-width="2"/>`;
     o += T(456, 662, 'INTENSITÉS', { f: DIN, s: 22, ls: 2.4 });
     o += T(1164, 660, window.REGLES.sternum, { s: 15, c: MUTE, a: 'end', w: 600 });
@@ -507,9 +678,13 @@
     }
     // colonne droite
     const roles = c ? (c.l.staff || []).map((x) => `${(Store.staffById(x.id) || { nom: x.id }).nom} : ${String(x.role || '').toLowerCase()}`).join('\n') : '';
-    o += card(1204, 180, 360, 236, 'Évolutions', f.evolutions, { accent: INK });
-    o += card(1204, 432, 360, 120, 'Rotation / timing', f.rotation);
-    o += card(1204, 568, 360, 258, 'Rôle staff', [roles, f.roleStaff].filter(Boolean).join('\n'));
+    // colonne droite (v0.12) : les comportements attendus y passent, pour laisser la gauche au but et aux consignes
+    o += pile(1204, 360, [
+      carte('Comportements attendus', f.comportements, 2.4, { accent: INK }),
+      carte('Évolutions', f.evolutions, 2, { accent: INK }),
+      carte('Rotation / timing', f.rotation, 0.5),
+      carte('Rôle staff', [roles, f.roleStaff].filter(Boolean).join('\n'), 1.2),
+    ]);
     o += footer(s && s.motDuJour);
     return { svg: o + '</svg>', w: W, h: H, images: [{ src: window.LOGO_SRR, x: 36, y: 22, w: 106, h: 106 }].concat(IMGS) };
   }
@@ -615,5 +790,5 @@
     U.toast(`PDF téléchargé : ${base}.pdf (${pages.length} pages)`);
   }
 
-  window.Render = { trame, fiche, schemaInner, inline, exportPNG, exportTout, toPNG, toCanvas, pdf, defs, W, H };
+  window.Render = { trame, fiche, schemaInner, pagesSchema, MAX_PAGES, COULEURS, DEFAUT, inline, exportPNG, exportTout, toPNG, toCanvas, pdf, defs, W, H };
 })();

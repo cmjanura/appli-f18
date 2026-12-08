@@ -399,7 +399,7 @@
             h('button', { class: 'link', onclick: () => { l.ficheId = null; save(); drawEditor(); drawExports(); } }, 'détacher')]
             : [h('button', { class: 'btn small ghost', onclick: () => {
               const t0 = (l.titre || 'Situation').split('\n')[0].replace(/^(Avants|3\/4) : /, '');
-              const nf = { id: 'f-' + U.uid(), titre: t0.length <= 40 ? t0 : t0.slice(0, 41).replace(/\s+\S*$/, ''), lancement: '', consignes: '', evolutions: '', comportements: '', rotation: b.duree ? `${b.duree}'` : '', roleStaff: '', schema: { items: [], fleches: [] } };
+              const nf = { id: 'f-' + U.uid(), titre: t0.length <= 40 ? t0 : t0.slice(0, 41).replace(/\s+\S*$/, ''), but: '', lancement: '', consignesAtt: '', consignesDef: '', evolutions: '', comportements: '', rotation: b.duree ? `${b.duree}'` : '', roleStaff: '', schema: { items: [], fleches: [] } };
               Store.saveFiche(nf); l.ficheId = nf.id; save(); drawEditor(); drawExports();
               ficheEditor(nf, s, iso, apresFiche);
             } }, '+ Fiche situation'), autres.length ? choisir : null]),
@@ -601,7 +601,7 @@
       return h('label', { class: 'fld' }, label, el);
     };
     f.schema = f.schema || { items: [], fleches: [] };
-    const schemaEd = SchemaEditor.editor(f.schema, save);
+    const schemaEd = SchemaEditor.multi(f, save); // v0.12 : jusqu'à 4 pages
     const ici = h('div', { class: 'ici-slot', 'data-cle': 'fiche:' + f.id, 'data-quoi': 'fiche' });
     // la situation de la séance qui porte cette fiche (format, temps, intensités pour la bibliothèque)
     const ctx = (() => { for (const b of s.blocs) { const l = b.lanes.find((x) => x.ficheId === f.id); if (l) return { b, l }; } return {}; })();
@@ -612,10 +612,13 @@
       h('div', { class: 'fiche-form' },
         h('div', { class: 'note nomargin' }, 'Le format, le temps, les intensités et les rôles du staff viennent de la situation dans le builder.'),
         fld('titre', 'Titre de la situation'),
+        fld('but', 'But de la situation', 2),
         h('div', { class: 'grid-2' }, fld('lancement', 'Lancement', 2), fld('rotation', 'Rotation / timing', 2)),
-        fld('consignes', 'Consignes', 3),
-        fld('evolutions', 'Évolutions', 3),
+        // v0.12 : consignes séparées attaque / défense ; l'ancienne case « Consignes » ne reste que si elle est remplie
+        String(f.consignes || '').trim() ? fld('consignes', 'Consignes communes (ancienne case)', 2) : null,
+        h('div', { class: 'grid-2' }, fld('consignesAtt', 'Consignes attaque', 4), fld('consignesDef', 'Consignes défense', 4)),
         fld('comportements', 'Comportements attendus', 4),
+        fld('evolutions', 'Évolutions', 3),
         fld('roleStaff', 'Rôle staff (en plus des rôles du builder)', 2)),
       h('div', { class: 'fiche-right' },
         ici,

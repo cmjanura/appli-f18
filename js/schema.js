@@ -8,6 +8,7 @@
   const VW = 748, VH = 432; // mêmes proportions que le schéma de la fiche exportée
   const KIND = { i: 'items', f: 'fleches', l: 'lignes', z: 'zones' };
   const TRACE = ['passe', 'course', 'ligne', 'zone']; // outils qu'on trace en glissant
+  const DERNIERE = {}; // v0.12 : dernière couleur choisie par type d'élément
 
   /* Lignes du terrain de rugby : nom affiché et trait, comme sur un vrai terrain */
   const LIGNES = [
@@ -61,9 +62,22 @@
     const host = h('div', { class: 'schema-host' });
     const TOOLS = [
       ['move', 'Déplacer'], null,
-      ['att', '+ Attaquante'], ['def', '+ Défenseuse'], ['anim', '+ Animateur'], ['ballon', '+ Ballon'], ['plot', '+ Plot'], ['texte', '+ Texte'], null,
+      ['att', '+ Attaquante'], ['def', '+ Défenseuse'], ['anim', '+ Animateur'], ['ballon', '+ Ballon'], ['texte', '+ Texte'], null,
+      ['plot', '+ Plot'], ['piquet', '+ Piquet'], ['boudin', '+ Boudin'], ['bouclier', '+ Bouclier'], null,
       ['passe', 'Flèche passe'], ['course', 'Flèche course'], ['ligne', 'Ligne'], ['zone', 'Zone + dimensions'], null,
     ];
+    /* v0.12 : couleur au choix. La dernière couleur choisie pour un type d'élément sert aux suivants du même type
+       (sur toutes les pages, tant que l'appli reste ouverte : voir DERNIERE plus haut). */
+    const derniere = DERNIERE;
+    const COLORABLES = ['att', 'def', 'plot', 'piquet', 'boudin', 'bouclier'];
+    const NOMS = { bleu: 'Bleu', rouge: 'Rouge', jaune: 'Jaune', orange: 'Orange', violet: 'Violet', blanc: 'Blanc', noir: 'Noir' };
+    function couleurs(o, type) {
+      const actuelle = o.c && Render.COULEURS[o.c] ? o.c : Render.DEFAUT[type];
+      return h('span', { class: 'swatches' }, h('span', { class: 'note' }, 'Couleur :'), Object.entries(Render.COULEURS).map(([k, v]) => h('button', {
+        class: 'sw' + (actuelle === k ? ' on' : ''), title: NOMS[k], 'aria-label': NOMS[k], style: { background: v },
+        onclick: () => { o.c = k; derniere[type] = k; draw(); drawLabel(); onChange(); },
+      })));
+    }
     const bar = h('div', { class: 'schema-tools' });
     const labelBox = h('div', { class: 'schema-label' });
 
@@ -90,9 +104,28 @@
       if (!o) { labelBox.append(h('span', { class: 'note' }, AIDE[tool] || 'Clique sur le terrain pour poser l\'élément.')); return; }
       const k = sel[0];
       if (k === 'i') {
-        const inp = h('input', { class: 'input', value: o.label || '', placeholder: o.t === 'texte' ? 'Texte' : o.t === 'anim' ? 'Étiquette (ex. lance le jeu)' : 'Étiquette (ex. 10, 1re porteuse)' });
+        const inp = h('input', { class: 'input', value: o.label || '', placeholder: o.t === 'texte' ? 'Texte' : o.t === 'anim' ? 'Étiquette (ex. lance le jeu)' : COLORABLES.includes(o.t) && !['att', 'def'].includes(o.t) ? 'Étiquette (facultatif)' : 'Étiquette (ex. 10, 1re porteuse)' });
         inp.addEventListener('input', () => { o.label = inp.value; draw(); onChange(); });
         labelBox.append(h('span', { class: 'note' }, 'Texte de l\'élément choisi :'), inp);
+        if (COLORABLES.includes(o.t)) labelBox.append(couleurs(o, o.t));
+        if (o.t === 'boudin' || o.t === 'bouclier') {
+          labelBox.append(h('button', { class: 'chip sm', title: 'Tourner d\'un huitième de tour', onclick: () => { o.rot = ((+o.rot || 0) + 45) % 360; draw(); onChange(); } }, '↻ Tourner'));
+        }
+        if (o.t === 'def') {
+          // v0.12 : bouclier porté par la défenseuse ; le choix (et son orientation) sert aux défenseuses suivantes
+          const cb = h('input', { type: 'checkbox', checked: !!o.bouclier });
+          cb.addEventListener('change', () => {
+            if (cb.checked) o.bouclier = true; else delete o.bouclier;
+            derniere.defBouclier = !!o.bouclier;
+            draw(); drawLabel(); onChange();
+          });
+          labelBox.append(h('label', { class: 'chk-bouclier' }, cb, 'Avec bouclier'));
+          if (o.bouclier) {
+            labelBox.append(h('button', { class: 'chip sm', title: 'Tourner le bouclier d\'un huitième de tour autour de la joueuse', onclick: () => {
+              o.rot = ((+o.rot || 0) + 45) % 360; derniere.defRot = o.rot; draw(); onChange();
+            } }, '↻ Tourner le bouclier'));
+          }
+        }
       } else if (k === 'l') {
         const choix = h('select', { class: 'input sel-ligne' },
           h('option', { value: '' }, 'Ligne du terrain…'),
@@ -110,7 +143,7 @@
         });
         nom.addEventListener('input', () => { o.nom = nom.value; choix.value = LIGNES.some(([n]) => n === o.nom) ? o.nom : ''; draw(); onChange(); });
         drawStyle();
-        labelBox.append(h('span', { class: 'note' }, 'Ligne :'), choix, nom, styleBox);
+        labelBox.append(h('span', { class: 'note' }, 'Ligne :'), choix, nom, styleBox, couleurs(o, 'ligne'));
       } else if (k === 'z') {
         const dim = (key, sym) => {
           const inp = h('input', { class: 'input dim', type: 'text', inputmode: 'decimal', value: +o[key] > 0 ? String(o[key]).replace('.', ',') : '', placeholder: '?' });
@@ -123,7 +156,7 @@
           h('span', { class: 'note' }, 'La zone prend les proportions saisies. Tire un coin pour l\'ajuster.'));
         if (focusDim) { focusDim = false; setTimeout(() => a.querySelector('input').focus(), 30); }
       } else {
-        labelBox.append(h('span', { class: 'note' }, 'Flèche choisie : glisse-la pour la déplacer, tire une extrémité pour la modifier.'));
+        labelBox.append(h('span', { class: 'note' }, 'Flèche choisie : glisse-la pour la déplacer, tire une extrémité pour la modifier.'), couleurs(o, 'fleche'));
       }
     }
 
@@ -203,6 +236,8 @@
         return;
       }
       const it = { id: U.uid(), t: tool, x, y };
+      if (derniere[tool]) it.c = derniere[tool];
+      if (tool === 'def' && derniere.defBouclier) { it.bouclier = true; if (derniere.defRot) it.rot = derniere.defRot; }
       const poser = () => { arr('items').push(it); selRef = { k: 'i', o: it }; tool = 'move'; changed(); };
       if (tool === 'texte') { U.ask('Texte à afficher', '').then((v) => { if (v) { it.label = v; poser(); } }); return; }
       poser();
@@ -243,8 +278,8 @@
           const z = Object.assign({ id: U.uid() }, rect(d));
           if (z.w > 0.03 && z.h > 0.03) { arr('zones').push(z); selRef = { k: 'z', o: z }; tool = 'move'; focusDim = true; }
         } else if (Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.02) {
-          if (d.k === 'ligne') { const l = { id: U.uid(), x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, nom: '', style: 'plein' }; arr('lignes').push(l); selRef = { k: 'l', o: l }; }
-          else { const f = Object.assign({ id: U.uid() }, d); arr('fleches').push(f); selRef = { k: 'f', o: f }; }
+          if (d.k === 'ligne') { const l = { id: U.uid(), x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, nom: '', style: 'plein' }; if (derniere.ligne) l.c = derniere.ligne; arr('lignes').push(l); selRef = { k: 'l', o: l }; }
+          else { const f = Object.assign({ id: U.uid() }, d); if (derniere.fleche) f.c = derniere.fleche; arr('fleches').push(f); selRef = { k: 'f', o: f }; }
         }
         changed();
       }
@@ -267,5 +302,90 @@
     return el;
   }
 
-  window.SchemaEditor = { editor, assurerIds, LIGNES };
+  /* ---------- Pages du schéma (v0.12) ----------
+     Une situation en plusieurs temps : jusqu'à 4 pages. La page 1 reste f.schema (les applis d'avant la v0.12
+     la lisent toujours), les pages 2 à 4 sont dans f.pages, chacune avec un identifiant : la synchro fusionne
+     page par page, puis élément par élément. Une nouvelle page part d'une copie de la page affichée. */
+  const contenu = (p) => {
+    const c = JSON.parse(JSON.stringify({ items: p.items || [], fleches: p.fleches || [], lignes: p.lignes || [], zones: p.zones || [] }));
+    Object.values(c).forEach((l) => l.forEach((x) => { if (x) x.id = U.uid(); })); // identifiants neufs, propres à la nouvelle page
+    return c;
+  };
+
+  function multi(f, onChange) {
+    f.schema = f.schema || { items: [], fleches: [] };
+    const liste = () => Render.pagesSchema(f);
+    let cur = 0, page = f.schema, ed = null;
+    const tabs = h('div', { class: 'schema-pages' });
+    const titreBox = h('div', { class: 'schema-page-titre' });
+    const slot = h('div');
+
+    function montrer(n) {
+      const l = liste();
+      cur = Math.max(0, Math.min(n, l.length - 1));
+      page = l[cur];
+      ed = editor(page, onChange);
+      U.clear(slot).append(ed);
+      drawTabs(); drawTitre();
+    }
+    function drawTabs() {
+      const l = liste();
+      U.clear(tabs);
+      l.forEach((p, n) => tabs.append(h('button', {
+        class: 'chip sm' + (n === cur ? ' on' : ''), title: p.titre || '', onclick: () => montrer(n),
+      }, `Page ${n + 1}`, p.titre ? h('span', { class: 'pg-t' }, p.titre) : null)));
+      if (l.length < Render.MAX_PAGES) tabs.append(h('button', { class: 'chip sm', title: 'La nouvelle page part d\'une copie de la page affichée', onclick: ajouter }, '+ Page (copie de celle-ci)'));
+      if (l.length > 1) tabs.append(h('button', { class: 'chip sm danger', onclick: supprimer }, 'Supprimer cette page'));
+    }
+    function drawTitre() {
+      U.clear(titreBox);
+      if (liste().length < 2 && !page.titre) return; // une seule page : pas de titre à donner
+      const inp = h('input', { class: 'input', value: page.titre || '', maxlength: 40, placeholder: 'Titre de la page, facultatif (ex. la défense recule)' });
+      const p = page;
+      inp.addEventListener('input', () => { p.titre = inp.value; onChange(); drawTabs(); });
+      titreBox.append(h('span', { class: 'note' }, `Page ${cur + 1} :`), inp);
+    }
+    function ajouter() {
+      const l = liste();
+      if (l.length >= Render.MAX_PAGES) return;
+      const p = Object.assign({ id: 'p-' + U.uid(), titre: '' }, contenu(l[cur]));
+      if (!Array.isArray(f.pages)) f.pages = [];
+      f.pages.splice(cur, 0, p); // juste après la page affichée
+      onChange(); montrer(cur + 1);
+    }
+    function supprimer() {
+      const l = liste();
+      if (l.length < 2) return;
+      const n = cur;
+      let annuler;
+      if (n === 0) {
+        // la page 2 devient la page 1 : son contenu passe dans f.schema
+        const s0 = f.schema;
+        const avant = JSON.parse(JSON.stringify({ titre: s0.titre || '', items: s0.items || [], fleches: s0.fleches || [], lignes: s0.lignes || [], zones: s0.zones || [] }));
+        const [p2] = f.pages.splice(0, 1);
+        Object.assign(f.schema, { titre: p2.titre || '', items: p2.items || [], fleches: p2.fleches || [], lignes: p2.lignes || [], zones: p2.zones || [] });
+        annuler = () => { f.pages = Array.isArray(f.pages) ? f.pages : []; f.pages.splice(0, 0, p2); Object.assign(f.schema, avant); onChange(); montrer(0); };
+      } else {
+        const [p] = f.pages.splice(n - 1, 1);
+        annuler = () => { f.pages = Array.isArray(f.pages) ? f.pages : []; f.pages.splice(Math.min(n - 1, f.pages.length), 0, p); onChange(); montrer(n); };
+      }
+      onChange(); montrer(Math.max(0, n - 1));
+      U.undoToast(`Page ${n + 1} du schéma supprimée`, annuler);
+    }
+
+    const el = h('div', { class: 'schema-multi' }, tabs, titreBox, slot);
+    /* Modification reçue d'un autre coach : la page affichée reste la même (suivie par référence) ;
+       si un autre coach l'a supprimée, on revient à la page la plus proche. */
+    el.majDistant = () => {
+      const l = liste(), n = l.indexOf(page);
+      if (n < 0) { montrer(Math.min(cur, l.length - 1)); return; }
+      cur = n;
+      ed.majDistant(); drawTabs();
+      if (!titreBox.contains(document.activeElement)) drawTitre();
+    };
+    montrer(0);
+    return el;
+  }
+
+  window.SchemaEditor = { editor, multi, assurerIds, LIGNES };
 })();

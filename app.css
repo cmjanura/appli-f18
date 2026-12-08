@@ -254,6 +254,18 @@ textarea.input { resize: vertical; line-height: 1.35; }
 .schema-label .dim-l { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
 .schema-label .input.dim { width: 68px; text-align: center; }
 .schema-style { display: inline-flex; gap: 5px; }
+/* v0.12 : pages du schéma */
+.schema-multi { display: flex; flex-direction: column; gap: 8px; }
+.schema-pages { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.schema-pages .pg-t { font-weight: 500; opacity: .75; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schema-page-titre { display: flex; align-items: center; gap: 8px; }
+.schema-page-titre:empty { display: none; }
+.schema-page-titre .input { max-width: 380px; }
+.swatches { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.swatches .sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--line); padding: 0; cursor: pointer; }
+.swatches .sw.on { box-shadow: 0 0 0 2.5px var(--ink); }
+.chk-bouclier { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.chk-bouclier input { width: 17px; height: 17px; accent-color: var(--ink); }
 
 /* Suivi */
 .s-suivi { padding: 18px 22px 40px; max-width: 1280px; }
