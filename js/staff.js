@@ -70,13 +70,13 @@
       h('header', { class: 'topbar' },
         h('img', { src: 'logo-srr.jpg', alt: '' }),
         h('div', { class: 'hide-sm' }, h('div', { class: 'ttl' }, 'STAFF F-18'), h('div', { class: 'sub' }, 'Stade Rennais Rugby')),
-        h('nav', { class: 'tabs' }, t('auj', "Aujourd'hui"), t('cal', 'Séances'), t('planif', 'Calendrier'), t('pres', 'Présences'), t('suivi', 'Suivi'), t('joueuses', 'Équipe')),
+        h('nav', { class: 'tabs' }, t('auj', "Aujourd'hui"), t('cal', 'Séances'), t('planif', 'Ressources'), t('pres', 'Présences'), t('suivi', 'Suivi'), t('joueuses', 'Équipe')),
         h('span', { class: 'sync', id: 'sync' }),
         h('button', { class: 'btn small ghost-dark me', title: 'Se déconnecter', onclick: async () => { if (await U.confirmer('Se déconnecter ?', 'Se déconnecter')) deconnecter(); } }, Store.staffById(Store.moi()).nom)),
       main));
     if (tab === 'auj') aujourdhuiTab(main);
     else if (tab === 'cal') calendarTab(main);
-    else if (tab === 'planif') planifTab(main);
+    else if (tab === 'planif') saisonTab(main);
     else if (tab === 'pres') presTab(main);
     else if (tab === 'suivi') suiviTab(main);
     else joueusesTab(main);
@@ -697,7 +697,17 @@
         h('div', { class: 'note' }, `${sefs.length} SEF et ${rpes.length} RPE F-18 remplis. La sRPE de la semaine concerne les joueuses du pôle et compte toutes leurs séances déclarées.`))));
   }
 
-  /* ---------- Calendrier : plan de saison, une colonne par semaine (modèle « annual training plan ») ----------
+  /* ---------- Ressources (v0.13) : le plan de saison et le projet de jeu au même endroit (demande de Matthieu, 2026-12-08 ;
+     onglet nommé « Ressources » à sa demande) */
+  let saisonVue = 'plan';
+  function saisonTab(main) {
+    const s = (id, l) => h('button', { class: 'seg' + (saisonVue === id ? ' on' : ''), onclick: () => { saisonVue = id; render(); } }, l);
+    main.append(h('div', { class: 'saison-barre' }, h('div', { class: 'segs' }, s('plan', 'Plan de saison'), s('projet', 'Projet de jeu'))));
+    if (saisonVue === 'projet') ProjetJeu.vue(main, { staff: true, redessiner: render });
+    else planifTab(main);
+  }
+
+  /* ---------- Plan de saison : une colonne par semaine (modèle « annual training plan ») ----------
      Lignes : temps forts, séances F-18, un contenu par ligne (comme les colonnes de l'Excel),
      puis le bloc Pôle Espoir : séances prévues, sRPE cible, sRPE réelle, graphique, RPE remplis. */
   const VUES = [

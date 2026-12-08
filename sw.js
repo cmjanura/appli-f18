@@ -1,11 +1,12 @@
 /* Service worker : l'appli s'ouvre et fonctionne sans réseau (vestiaire, car).
    Les fichiers de l'appli sont gardés en cache ; à chaque nouvelle version, changer VERSION.
    Mise en ligne : les réponses envoyées sans réseau seront mises en file et envoyées au Google Sheet dès que ça capte. */
-const VERSION = 'f18-v0.12';
+const VERSION = 'f18-v0.13';
 const FICHIERS = [
   './', './index.html', './app.css', './manifest.webmanifest',
   './logo-srr.jpg', './coq-pole.png', './regles-affiche.png', './icone-192.png', './icone-512.png',
-  './js/logo.js', './js/coq.js', './js/poings.js', './js/photos-trame.js', './js/regles.js', './js/planif.js',
+  './projet-de-jeu/projet-off-18.jpg', './projet-de-jeu/projet-def-18.jpg', './projet-de-jeu/projet-conquete-18.jpg',
+  './js/logo.js', './js/coq.js', './js/poings.js', './js/photos-trame.js', './js/regles.js', './js/planif.js', './js/projet.js', './js/projetjeu.js',
   './js/config.js', './js/ui.js', './js/fusion.js', './js/api.js', './js/demo.js', './js/store.js', './js/charts.js', './js/render.js', './js/schema.js',
   './js/joueuse.js', './js/staff.js', './js/main.js',
 ];

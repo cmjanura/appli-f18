@@ -58,8 +58,15 @@
         h('img', { src: 'logo-srr.jpg', alt: '' }),
         h('div', { class: 'grow' }, h('div', { class: 'ttl' }, 'MON SUIVI'), h('div', { class: 'sub' }, `Joueuse ${code}`))),
       h('main', { class: 'j-wrap' }, content),
-      h('nav', { class: 'bottom-nav' }, nav('home', "Aujourd'hui", home), nav('cal', 'Calendrier', ouvrirCalendrier), nav('courbes', 'Mes courbes', courbes))));
+      h('nav', { class: 'bottom-nav' }, nav('home', "Aujourd'hui", home), nav('cal', 'Calendrier', ouvrirCalendrier), nav('courbes', 'Mes courbes', courbes), nav('projet', 'Projet de jeu', projet))));
     window.scrollTo(0, 0);
+  }
+  /* Projet de jeu (v0.13) : les 3 PDF, qui s'ouvrent dans le lecteur du téléphone */
+  function projet() {
+    const zone = h('div');
+    ProjetJeu.vue(zone, { staff: false, redessiner: projet });
+    shell('projet', h('div', { class: 'date-line' }, 'Projet de jeu'),
+      h('div', { class: 'meta' }, 'Les 3 documents du projet de jeu, en PDF. Touche un document pour l\'ouvrir.'), zone);
   }
   /* Les formulaires reviennent à l'écran d'où on les a ouverts (accueil ou calendrier) */
   const ongletDe = (back) => (back === calendrier ? 'cal' : 'home');

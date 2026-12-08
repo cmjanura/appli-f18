@@ -685,3 +685,29 @@ textarea.input { resize: vertical; line-height: 1.35; }
 .ici-slot:empty { display: none; }
 .ici { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: #EEF4FF; border: 1px solid #C9DAFB; border-radius: 999px; padding: 3px 10px 3px 6px; }
 .ici-pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+
+/* v0.13 : onglet Ressources du staff (plan de saison et projet de jeu), projet de jeu côté joueuses */
+.saison-barre { padding: 14px 18px 0; }
+.saison-barre .segs { max-width: 420px; margin-top: 0; }
+.pj.staff { padding: 14px 18px 40px; }
+.pj-grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 12px; }
+.pj-carte { display: flex; flex-direction: row; align-items: center; text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 14px;
+  padding: 0; overflow: hidden; color: inherit; text-decoration: none; cursor: pointer; font: inherit; }
+.pj-carte:hover { border-color: var(--ink); }
+.pj-carte.on { border-color: var(--red); box-shadow: inset 0 -3px 0 var(--red); }
+.pj-couv { aspect-ratio: 16 / 9; background: #141414; width: 42%; flex: none; }
+.pj-couv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pj-txt { padding: 10px 12px 12px; }
+.pj-titre { font-family: var(--din); font-weight: 700; font-size: 24px; line-height: 1; }
+.pj-sous { font-weight: 650; margin-top: 4px; }
+.pj-meta { color: var(--mute); font-size: 13px; margin-top: 4px; }
+.pj-lecteur { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: hidden; }
+.pj-barre { padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pj-pdf { display: block; width: 100%; height: max(520px, calc(100vh - 330px)); border: 0; background: #525659; }
+@media (max-width: 900px) {
+  .pj-grille { grid-template-columns: 1fr; gap: 10px; }
+  .pj-txt { padding: 8px 12px; }
+  .pj-titre { font-size: 21px; }
+}
+/* 4 boutons en bas côté joueuses : un libellé long passe sur deux lignes */
+.bottom-nav .nav-btn { padding: 8px 4px; line-height: 1.15; font-size: 14px; }
